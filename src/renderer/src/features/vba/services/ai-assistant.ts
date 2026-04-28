@@ -1,47 +1,47 @@
-import type { ChatMessage, FileSession, VbaDocument } from "../types"
+import type { ChatMessage, FileSession, VbaDocument } from '../types'
 
-export type AiQuickAction = "generate-module" | "refactor-function" | "explain-code"
+export type AiQuickAction = 'generate-module' | 'refactor-function' | 'explain-code'
 
 function snippet(content: string): string {
-  return content.split("\n").slice(0, 10).join("\n")
+  return content.split('\n').slice(0, 10).join('\n')
 }
 
 function buildResponse(
   action: AiQuickAction,
-  activeDoc: VbaDocument | null,
+  activeDoc: VbaDocument | null
 ): { text: string; patch?: string; newFileName?: string } {
   if (!activeDoc) {
-    return { text: "Abra um ficheiro para eu ter contexto e poder ajudar melhor." }
+    return { text: 'Abra um ficheiro para eu ter contexto e poder ajudar melhor.' }
   }
 
-  if (action === "generate-module") {
+  if (action === 'generate-module') {
     return {
       text: `Criei proposta de módulo utilitário para ${activeDoc.name}.`,
-      newFileName: "GeneratedHelpers",
+      newFileName: 'GeneratedHelpers',
       patch: [
-        "Option Explicit",
-        "",
-        "Public Function NormalizeText(ByVal value As String) As String",
-        "    NormalizeText = Trim$(value)",
-        "End Function",
-      ].join("\n"),
+        'Option Explicit',
+        '',
+        'Public Function NormalizeText(ByVal value As String) As String',
+        '    NormalizeText = Trim$(value)',
+        'End Function'
+      ].join('\n')
     }
   }
 
-  if (action === "refactor-function") {
+  if (action === 'refactor-function') {
     return {
       text: `Sugestão de refactor para ${activeDoc.name}: extraia validações para funções privadas e reduza efeitos colaterais.`,
-      patch: snippet(activeDoc.content),
+      patch: snippet(activeDoc.content)
     }
   }
 
   return {
     text: `Resumo do ficheiro ${activeDoc.name}: parece conter rotinas de UI/processamento; considere dividir em camadas.`,
-    patch: snippet(activeDoc.content),
+    patch: snippet(activeDoc.content)
   }
 }
 
-import { geminiService } from "./gemini"
+import { geminiService } from './gemini'
 
 export class AiAssistantService {
   private key = 'vbacode-chat-history'
@@ -90,16 +90,14 @@ export class AiAssistantService {
       if (activeDoc && !finalContext.some((d) => d.id === activeDoc.id)) {
         finalContext.push(activeDoc)
       }
-
       const responseText = await geminiService.generateResponse(prompt, history, finalContext)
-
       return {
         assistant: {
           id: crypto.randomUUID(),
           role: 'assistant',
           text: responseText,
           timestamp: Date.now(),
-          attachments: finalContext.map(d => ({ id: d.id, name: d.name, type: d.type }))
+          attachments: finalContext.map((d) => ({ id: d.id, name: d.name, type: d.type }))
         }
       }
     } catch (err: any) {
@@ -114,6 +112,5 @@ export class AiAssistantService {
     }
   }
 }
-
 
 export const aiAssistantService = new AiAssistantService()
