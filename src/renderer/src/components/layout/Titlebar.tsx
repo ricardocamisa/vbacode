@@ -13,7 +13,6 @@ import {
 } from '@fluentui/react-icons'
 import { IconMaximize, IconRestore } from '@tabler/icons-react'
 import { useTheme } from 'next-themes'
-import { Input } from '@renderer/components/ui/input'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,8 +28,7 @@ import type { FileSession } from '@renderer/features/vba/types'
 interface TitlebarProps {
   status: string
   onOpenCommand: () => void
-  onFileChange: (event: React.ChangeEvent<HTMLInputElement>) => Promise<void>
-  fileInputRef?: React.RefObject<HTMLInputElement | null>
+  onFileOpen: () => void
 
   // Layout Controls
   isExplorerOpen: boolean
@@ -46,8 +44,7 @@ interface TitlebarProps {
 
 export function Titlebar({
   onOpenCommand,
-  onFileChange,
-  fileInputRef,
+  onFileOpen,
   isExplorerOpen,
   toggleExplorer,
   isConsoleOpen,
@@ -109,11 +106,9 @@ export function Titlebar({
                 Global Search
                 <DropdownMenuShortcut>Ctrl+K</DropdownMenuShortcut>
               </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <label htmlFor="workbook-input" className="cursor-pointer flex items-center w-full">
-                  Open File...
-                  <DropdownMenuShortcut>Ctrl+O</DropdownMenuShortcut>
-                </label>
+              <DropdownMenuItem onClick={onFileOpen}>
+                Open File...
+                <DropdownMenuShortcut>Ctrl+O</DropdownMenuShortcut>
               </DropdownMenuItem>
               <DropdownMenuItem onClick={onCloseProject}>Close Project</DropdownMenuItem>
               <DropdownMenuSeparator />
@@ -148,14 +143,7 @@ export function Titlebar({
             View
           </Button>
 
-          <Input
-            id="workbook-input"
-            ref={fileInputRef}
-            className="hidden"
-            type="file"
-            accept=".xlsm,.xlam"
-            onChange={onFileChange}
-          />
+
         </div>
       </div>
 

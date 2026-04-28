@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useMemo } from 'react'
 import Editor, { loader } from '@monaco-editor/react'
 import {
   WindowApps20Regular,
@@ -71,18 +71,12 @@ export function EditorArea({
   onCreateObject,
   modifiedDocIds
 }: EditorAreaProps): React.JSX.Element {
-  const [procedures, setProcedures] = useState<VbaProcedure[]>([])
-  const [selectedProcedure, setSelectedProcedure] = useState<string>('(Declarations)')
-  const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
-  const [tabToClose, setTabToClose] = useState<string | null>(null)
-  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
-  const tabContainerRef = useRef<HTMLDivElement>(null)
-  const { theme } = useTheme()
+  const activeDocContent = activeDoc?.content
+  const activeDocType = activeDoc?.type
 
-  // Parser: Extract Subs, Functions, Properties
-  useEffect(() => {
-    if (activeDoc?.content && activeDoc.type !== 'ribbon') {
-      const lines = activeDoc.content.split('\n')
+  const procedures = useMemo<VbaProcedure[]>(() => {
+    if (activeDocContent && activeDocType !== 'ribbon') {
+      const lines = activeDocContent.split('\n')
       const foundProcedures: VbaProcedure[] = []
       const procRegex =
         /^(?:(?:Public|Private|Friend|Static)\s+)*(Sub|Function|Property(?:\s+(?:Get|Let|Set))?)\s+([a-zA-Z0-9_]+)/i
@@ -97,12 +91,31 @@ export function EditorArea({
           })
         }
       })
-      setProcedures(foundProcedures)
-    } else {
-      setProcedures([])
-      setSelectedProcedure('(Declarations)')
+      return foundProcedures
     }
-  }, [activeDoc?.content, activeDoc?.id])
+    return []
+  }, [activeDocContent, activeDocType])
+
+  // Pair the selected procedure with the document it belongs to.
+  // This allows us to derive '(Declarations)' when the tab changes
+  // without needing a useEffect that triggers a cascading render.
+  const [selectedProcedureState, setSelectedProcedureState] = useState<{
+    docId: string
+    name: string
+  }>({ docId: '', name: '(Declarations)' })
+
+  const selectedProcedure =
+    selectedProcedureState.docId === activeDoc?.id ? selectedProcedureState.name : '(Declarations)'
+
+  const setSelectedProcedure = (name: string): void => {
+    setSelectedProcedureState({ docId: activeDoc?.id ?? '', name })
+  }
+
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null)
+  const [tabToClose, setTabToClose] = useState<string | null>(null)
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
+  const tabContainerRef = useRef<HTMLDivElement>(null)
+  const { theme } = useTheme()
 
   // Cursor Tracking
   useEffect(() => {
@@ -355,57 +368,7 @@ export function EditorArea({
         })}
       </div>
 
-      {/* Procedimentos */}
-      {activeDoc.type !== 'ribbon' && (
-        <div className="flex items-center border-b border-border bg-background/50 h-8 shrink-0">
-          <div className="flex-1">
-            <Select value={activeDoc.type}>
-              <SelectTrigger className="h-full w-full border-none bg-transparent text-[11px] font-medium focus:ring-0 rounded-none shadow-none px-4">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={activeDoc.type} className="text-[11px]">
-                  {activeDoc.type === 'excel'
-                    ? 'Worksheet'
-                    : activeDoc.type === 'form'
-                      ? 'UserForm'
-                      : activeDoc.type === 'class'
-                        ? 'Class'
-                        : 'General'}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="w-px h-full bg-border" />
-          <div className="flex-1">
-            <Select
-              value={selectedProcedure}
-              onValueChange={(val) => {
-                if (val === '(Declarations)') {
-                  navigateToLine(1, val)
-                } else {
-                  const proc = procedures.find((p) => p.name === val)
-                  if (proc) navigateToLine(proc.line, proc.name)
-                }
-              }}
-            >
-              <SelectTrigger className="h-full w-full border-none bg-transparent text-[11px] font-medium focus:ring-0 rounded-none shadow-none px-4">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="(Declarations)" className="text-[11px]">
-                  (Declarations)
-                </SelectItem>
-                {procedures.map((proc, idx) => (
-                  <SelectItem key={idx} value={proc.name} className="text-[11px]">
-                    {proc.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-      )}
+
 
       {/* Monaco Editor */}
       <div className="flex-1 overflow-hidden relative">
@@ -452,7 +415,7 @@ export function EditorArea({
               ?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Your changes will be lost if you don't save them.
+              Your changes will be lost if you don&apos;t save them.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -466,7 +429,7 @@ export function EditorArea({
                 }
               }}
             >
-              Don't save
+              Don&apos;t save
             </AlertDialogAction>
             <Button
               onClick={() => {

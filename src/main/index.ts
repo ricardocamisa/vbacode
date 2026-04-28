@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -113,22 +113,24 @@ app.whenReady().then(() => {
     }
   })
   ipcMain.handle('fs:read-file', async (_event, filePath: string) => {
-    try {
-      const buffer = await readFile(filePath)
-      return new Uint8Array(buffer)
-    } catch (err) {
-      console.error('Erro ao ler arquivo:', err)
-      throw err
-    }
+    const buffer = await readFile(filePath)
+    return new Uint8Array(buffer)
   })
 
   ipcMain.handle('fs:write-file', async (_event, filePath: string, data: Uint8Array) => {
-    try {
-      await writeFile(filePath, Buffer.from(data))
-    } catch (err) {
-      console.error('Erro ao escrever arquivo:', err)
-      throw err
-    }
+    await writeFile(filePath, Buffer.from(data))
+  })
+
+  ipcMain.handle('fs:open-dialog', async () => {
+    const result = await dialog.showOpenDialog({
+      title: 'Open Excel VBA Project',
+      filters: [{ name: 'Excel with Macros', extensions: ['xlsm', 'xlam', 'xls', 'xlsb'] }],
+      properties: ['openFile']
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    const filePath = result.filePaths[0]
+    const buffer = await readFile(filePath)
+    return { filePath, buffer: Array.from(new Uint8Array(buffer)) }
   })
 
   createWindow()

@@ -18,6 +18,7 @@ const windows1252Decoder = new TextDecoder('windows-1252')
 interface ProjectMetadata {
   typeByName: Map<string, Exclude<VbaModule['type'], 'ribbon'>>
   displayNameByName: Map<string, string>
+  excelCodeNames: string[] // Ordem exata dos documentos no PROJECT
 }
 
 export async function extractVbaFromBuffer(buffer: Uint8Array): Promise<VbaModule[]> {
@@ -110,7 +111,23 @@ export async function extractVbaFromBuffer(buffer: Uint8Array): Promise<VbaModul
     })
   )
 
-  return [...results, ...(modules.filter(Boolean) as VbaModule[])]
+  const foundModules = modules.filter(Boolean) as VbaModule[]
+  const foundNames = new Set(foundModules.map((m) => m.name.toUpperCase()))
+
+  // 5. Adicionar planilhas que não têm stream de VBA (ainda)
+  // Usamos os codeNames encontrados no PROJECT que ainda não foram processados
+  for (const codeName of projectMetadata.excelCodeNames) {
+    if (!foundNames.has(codeName.toUpperCase())) {
+      foundModules.push({
+        name: codeName,
+        displayName: projectMetadata.displayNameByName.get(codeName),
+        content: 'Option Explicit\n',
+        type: 'excel'
+      })
+    }
+  }
+
+  return [...results, ...foundModules]
 }
 
 function decodeVbaText(buffer: Uint8Array): string {
@@ -206,7 +223,7 @@ function inferType(
     /VB_Exposed\s*=\s*True/i.test(contentRaw) ||
     /VB_PredeclaredId\s*=\s*True/i.test(contentRaw) ||
     upper === 'THISWORKBOOK' ||
-    upper === 'ESTALIVRO' ||
+    upper === 'ESTELIVRO' ||
     upper.startsWith('SHEET') ||
     upper.startsWith('FOLHA') ||
     upper.startsWith('PLANILHA') ||
@@ -243,8 +260,21 @@ function parseProjectMetadata(
     new Uint8Array(projectEntry.content as number[] | Uint8Array)
   )
   const typeByName = new Map<string, Exclude<VbaModule['type'], 'ribbon'>>()
-  const displayNameByName = new Map(workbookSheetNames)
+  const excelCodeNames: string[] = []
+  const displayNameByName = new Map<string, string>()
 
+  // Extrair nomes de exibição das planilhas (excluindo a entrada especial do workbook)
+  const sheetDisplayNames: string[] = []
+  for (const [key, value] of workbookSheetNames.entries()) {
+    if (key !== '__WORKBOOK__') {
+      sheetDisplayNames.push(value)
+    }
+  }
+
+  // O nome de exibição do Workbook deve ser o valor da chave __WORKBOOK__
+  const workbookDisplayName = workbookSheetNames.get('__WORKBOOK__') || 'ThisWorkbook'
+
+  let excelObjIndex = 0
   for (const rawLine of projectText.split(/\r?\n/)) {
     const line = rawLine.trim()
 
@@ -252,6 +282,19 @@ function parseProjectMetadata(
       const value = line.slice('Document='.length).split('/')[0]
       if (value) {
         typeByName.set(value, 'excel')
+        excelCodeNames.push(value)
+
+        if (excelObjIndex === 0) {
+          // O primeiro costuma ser o ThisWorkbook
+          displayNameByName.set(value, workbookDisplayName)
+        } else {
+          // Os seguintes são as planilhas
+          const dName = sheetDisplayNames[excelObjIndex - 1]
+          if (dName) {
+            displayNameByName.set(value, dName)
+          }
+        }
+        excelObjIndex++
       }
       continue
     }
@@ -280,7 +323,7 @@ function parseProjectMetadata(
     }
   }
 
-  return { typeByName, displayNameByName }
+  return { typeByName, displayNameByName, excelCodeNames }
 }
 
 function parseWorkbookSheetNames(workbookXml: string): Map<string, string> {
@@ -294,17 +337,24 @@ function parseWorkbookSheetNames(workbookXml: string): Map<string, string> {
 
   const workbookCodeNameMatch = normalizedXml.match(/<workbookPr[^>]*codeName="([^"]+)"/i)
   if (workbookCodeNameMatch) {
-    names.set(workbookCodeNameMatch[1], 'ThisWorkbook')
+    names.set('__WORKBOOK__', workbookCodeNameMatch[1])
   }
 
-  const sheetRegex = /<sheet\b[^>]*name="([^"]+)"[^>]*\/>/gi
-  const matches = [
-    ...normalizedXml.matchAll(/<sheet\b[^>]*name="([^"]+)"[^>]*r:id="([^"]+)"[^>]*\/>/gi)
-  ]
   const relOrder: string[] = []
-
-  for (const match of matches) {
-    relOrder.push(match[1])
+  const sheetRegex = /<sheet\b[^>]*name="([^"]+)"/gi
+  const matches = [...normalizedXml.matchAll(/<sheet\b[^>]*name="([^"]+)"[^>]*r:id="([^"]+)"/gi)]
+  // Fallback se r:id vier antes de name
+  if (matches.length === 0) {
+    const reverseMatches = [
+      ...normalizedXml.matchAll(/<sheet\b[^>]*r:id="([^"]+)"[^>]*name="([^"]+)"/gi)
+    ]
+    for (const m of reverseMatches) {
+      relOrder.push(m[2])
+    }
+  } else {
+    for (const match of matches) {
+      relOrder.push(match[1])
+    }
   }
 
   const codeNames = [...normalizedXml.matchAll(/<sheetPr\b[^>]*codeName="([^"]+)"/gi)].map(
@@ -314,16 +364,14 @@ function parseWorkbookSheetNames(workbookXml: string): Map<string, string> {
     names.set(codeNames[index], relOrder[index])
   }
 
-  if (names.size === 0) {
-    let index = 1
+  if (names.size <= 1) {
     for (const match of normalizedXml.matchAll(sheetRegex)) {
       const sheetName = match[1]
-      // Tentar associar a nomes comuns de código (SheetN, FolhaN, PlanN)
-      names.set(`Sheet${index}`, sheetName)
-      names.set(`Folha${index}`, sheetName)
-      names.set(`Planilha${index}`, sheetName)
-      names.set(`Plan${index}`, sheetName)
-      index += 1
+      // Se não temos o codeName, usamos o nome de exibição como fallback.
+      // O VBA muitas vezes usa o mesmo nome se não houver conflitos.
+      if (![...names.values()].includes(sheetName)) {
+        names.set(sheetName, sheetName)
+      }
     }
   }
 

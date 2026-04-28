@@ -25,7 +25,7 @@ export interface UseWorkspaceReturn {
   modifiedDocIds: string[]
   addLog: (message: string, type?: LogEntry['type']) => void
   clearLogs: () => void
-  handleOpenWorkbook: (event: React.ChangeEvent<HTMLInputElement>) => Promise<void>
+  handleOpenDialog: () => Promise<void>
   openNode: (node: VbaDocumentMeta) => void
   closeTab: (id: string) => void
   updateCode: (value: string | undefined) => void
@@ -83,17 +83,16 @@ export function useWorkspace(): UseWorkspaceReturn {
     ]
   }, [session])
 
-  const handleOpenWorkbook = async (event: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
-    const file = event.target.files?.[0]
-    if (!file) return
-
+  const handleOpenDialog = useCallback(async (): Promise<void> => {
     setStatus('Extracting VBA structure...')
-    addLog(`Opening file: ${(file as any).path || file.name}`, 'info')
 
     try {
-      const next = await vbaWorkspaceService.parseOfficeFile(file)
+      const next = await vbaWorkspaceService.openNativeDialog()
+      if (!next) return // user cancelled
+
+      addLog(`Opening file: ${next.filePath}`, 'info')
       setSession(next)
-      setOpenTabIds([]) // Reset tabs on new file
+      setOpenTabIds([])
 
       const moduleCount =
         next.project.modules.length + next.project.classes.length + next.project.excelObjects.length
@@ -121,9 +120,8 @@ export function useWorkspace(): UseWorkspaceReturn {
       setStatus('Error loading project')
       addLog(`Extraction error: ${err instanceof Error ? err.message : 'Unknown error'}`, 'error')
     }
+  }, [addLog])
 
-    event.target.value = ''
-  }
 
   const openNode = useCallback(
     (node: VbaDocumentMeta): void => {
@@ -227,23 +225,9 @@ export function useWorkspace(): UseWorkspaceReturn {
       setStatus('Saving changes to the original file...')
       const next = await vbaWorkspaceService.saveProject(session)
       
-      setOpenTabIds((prev) => {
-        const newTabs: string[] = []
-        for (const oldId of prev) {
-          const oldDoc = session.documents[oldId]
-          if (!oldDoc) continue
-          const newDoc = Object.values(next.documents).find(d => d.name === oldDoc.name && d.type === oldDoc.type)
-          if (newDoc) newTabs.push(newDoc.id)
-        }
-        return newTabs
-      })
-
-      setActiveDocId((prev) => {
-        const oldDoc = session.documents[prev]
-        if (!oldDoc) return ''
-        const newDoc = Object.values(next.documents).find(d => d.name === oldDoc.name && d.type === oldDoc.type)
-        return newDoc ? newDoc.id : ''
-      })
+      // IDs are now stable, we can just keep them if they exist in the new session
+      setOpenTabIds((prev) => prev.filter((id) => next.documents[id]))
+      setActiveDocId((prev) => (next.documents[prev] ? prev : ''))
 
       setSession(next)
       addLog('Changes saved successfully to the original file', 'success')
@@ -277,7 +261,7 @@ export function useWorkspace(): UseWorkspaceReturn {
     modifiedDocIds,
     addLog,
     clearLogs,
-    handleOpenWorkbook,
+    handleOpenDialog,
     openNode,
     closeTab,
     updateCode,

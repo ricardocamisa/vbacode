@@ -1,16 +1,20 @@
-import type {
-  FileSession,
-  SavePreview,
-  VbaDocument,
-  VbaDocumentMeta,
-  VbaNodeType,
-  VbaProject,
-} from '../types'
+import type { FileSession, SavePreview, VbaDocument, VbaDocumentMeta, VbaNodeType } from '../types'
 import { parseOfficeFileMain, saveOfficeFileMain } from '../parser/workspace'
 
 const STORAGE_KEY = 'vbacode-local-history'
 
 export class VbaWorkspaceService {
+  async openNativeDialog(): Promise<FileSession | null> {
+    const result = await window.api.fs.openDialog()
+    if (!result) return null
+
+    const buffer = new Uint8Array(result.buffer)
+    const session = await parseOfficeFileMain(buffer, result.filePath)
+    // Preserve the full native path for subsequent save operations
+    session.filePath = result.filePath
+    return session
+  }
+
   async parseOfficeFile(file: File): Promise<FileSession> {
     const path = (file as { path?: string }).path
 
@@ -19,13 +23,11 @@ export class VbaWorkspaceService {
       fileName = path.split(/[\\/]/).pop() || file.name
     }
 
-    // Usamos sempre a API web para ler o buffer local (o browser já o tem em memória)
-    // Evita chamadas IPC pesadas e erros de caminho na leitura
     const arrayBuffer = await file.arrayBuffer()
     const buffer = new Uint8Array(arrayBuffer)
 
     const session = await parseOfficeFileMain(buffer, fileName)
-    
+
     // Restaurar o caminho absoluto na sessão para podermos GUARDAR o ficheiro depois
     if (path) {
       session.filePath = path
@@ -45,7 +47,7 @@ export class VbaWorkspaceService {
     session: FileSession,
     docId: string,
     content: string,
-    reason = 'manual edit',
+    reason = 'manual edit'
   ): FileSession {
     const current = session.documents[docId]
     if (!current) return session
@@ -55,34 +57,34 @@ export class VbaWorkspaceService {
       content,
       updatedAt: Date.now(),
       version: current.version + 1,
-      lazy: false,
+      lazy: false
     }
 
     return {
       ...session,
       documents: {
         ...session.documents,
-        [docId]: next,
+        [docId]: next
       },
       backups: [
         ...session.backups,
         {
           timestamp: Date.now(),
           reason,
-          snapshot: structuredClone(session.documents),
-        },
-      ].slice(-20),
+          snapshot: structuredClone(session.documents)
+        }
+      ].slice(-20)
     }
   }
 
   createDocument(session: FileSession, type: VbaNodeType, name: string): FileSession {
-    const id = `${type}-${crypto.randomUUID()}`
+    const id = `${type}-${name}`
     const meta: VbaDocumentMeta = {
       id,
       name,
       type,
       path: `${type}/${name}`,
-      lazy: false,
+      lazy: false
     }
 
     const doc: VbaDocument = {
@@ -92,7 +94,7 @@ export class VbaWorkspaceService {
           ? 'Option Explicit\n\nPrivate Sub Class_Initialize()\n\nEnd Sub'
           : 'Option Explicit\n\nPublic Sub Main()\n\nEnd Sub',
       version: 1,
-      updatedAt: Date.now(),
+      updatedAt: Date.now()
     }
 
     const group =
@@ -108,9 +110,9 @@ export class VbaWorkspaceService {
       ...session,
       project: {
         ...session.project,
-        [group]: [...session.project[group], meta],
+        [group]: [...session.project[group], meta]
       },
-      documents: { ...session.documents, [meta.id]: doc },
+      documents: { ...session.documents, [meta.id]: doc }
     }
   }
 
@@ -123,7 +125,7 @@ export class VbaWorkspaceService {
       name: newName,
       path: `${current.type}/${newName}`,
       updatedAt: Date.now(),
-      version: current.version + 1,
+      version: current.version + 1
     }
 
     const group =
@@ -138,8 +140,8 @@ export class VbaWorkspaceService {
     const nextProject = {
       ...session.project,
       [group]: session.project[group].map((item) =>
-        item.id === docId ? { ...item, name: newName, path: nextDoc.path } : item,
-      ),
+        item.id === docId ? { ...item, name: newName, path: nextDoc.path } : item
+      )
     }
 
     return {
@@ -147,8 +149,8 @@ export class VbaWorkspaceService {
       project: nextProject,
       documents: {
         ...session.documents,
-        [docId]: nextDoc,
-      },
+        [docId]: nextDoc
+      }
     }
   }
 
@@ -159,7 +161,7 @@ export class VbaWorkspaceService {
         id: item.id,
         name: item.name,
         diffSummary: `${item.version - 1} pending update(s)`,
-        nextVersion: item.version,
+        nextVersion: item.version
       }))
 
     const warnings: string[] = []
@@ -174,12 +176,15 @@ export class VbaWorkspaceService {
       throw new Error('This file was opened without a writable source path.')
     }
 
-    const sourceBuffer = await (window.api as any).fs.readFile(session.filePath)
+    const sourceBuffer = await window.api.fs.readFile(session.filePath)
     const updatedBuffer = await saveOfficeFileMain(session, sourceBuffer)
-    
-    await (window.api as any).fs.writeFile(session.filePath, updatedBuffer)
-    
-    return await parseOfficeFileMain(updatedBuffer, session.filePath)
+
+    await window.api.fs.writeFile(session.filePath, updatedBuffer)
+
+    const next = await parseOfficeFileMain(updatedBuffer, session.filePath)
+    // parseOfficeFileMain only keeps the basename in filePath, restore the full path
+    next.filePath = session.filePath
+    return next
   }
 
   persistHistory(session: FileSession): void {

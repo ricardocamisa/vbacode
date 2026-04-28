@@ -52,7 +52,13 @@ export interface SavePreview {
 
 export interface ChatMessage {
   id: string
-  role: "user" | "assistant"
+  role: 'user' | 'assistant'
   text: string
   timestamp: number
+  attachments?: Array<{
+    id: string
+    name: string
+    type: string
+  }>
 }
+

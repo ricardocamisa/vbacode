@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react"
 import { aiAssistantService, type AiQuickAction } from "@renderer/features/vba/services/ai-assistant"
 import { vbaWorkspaceService } from "@renderer/features/vba/services/vba-workspace"
-import type { ChatMessage, FileSession, VbaDocument } from "@renderer/features/vba/types"
+import type { ChatMessage, FileSession, VbaDocument, VbaDocumentMeta } from "@renderer/features/vba/types"
+
 
 interface UseAiAssistantProps {
   session: FileSession | null
@@ -16,11 +17,12 @@ export function useAiAssistant({
   activeDocId,
   activeDoc,
   setSession,
-  setActiveDocId,
+  setActiveDocId
 }: UseAiAssistantProps) {
-  const [chatInput, setChatInput] = useState("")
+  const [chatInput, setChatInput] = useState('')
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([])
   const [isAsking, setIsAsking] = useState(false)
+  const [contextFiles, setContextFiles] = useState<VbaDocument[]>([])
 
   useEffect(() => {
     setChatHistory(aiAssistantService.readHistory())
@@ -33,17 +35,17 @@ export function useAiAssistant({
   const runQuickAction = async (action: AiQuickAction): Promise<void> => {
     if (!session) return
     setIsAsking(true)
-    const result = await aiAssistantService.ask("", session, activeDoc, action)
+    const result = await aiAssistantService.ask('', chatHistory, session, activeDoc, contextFiles, action)
     if (result.newFileName) {
-      const withFile = vbaWorkspaceService.createDocument(session, "module", result.newFileName)
+      const withFile = vbaWorkspaceService.createDocument(session, 'module', result.newFileName)
       const newId = withFile.project.modules[withFile.project.modules.length - 1]?.id
       setSession(withFile)
       if (newId && result.patch) {
-        setSession(vbaWorkspaceService.updateDocument(withFile, newId, result.patch, "AI generated"))
+        setSession(vbaWorkspaceService.updateDocument(withFile, newId, result.patch, 'AI generated'))
         setActiveDocId(newId)
       }
     } else if (result.patch && activeDocId && session) {
-      setSession(vbaWorkspaceService.updateDocument(session, activeDocId, result.patch, "AI suggestion"))
+      setSession(vbaWorkspaceService.updateDocument(session, activeDocId, result.patch, 'AI suggestion'))
     }
     setChatHistory((prev) => [...prev, result.assistant])
     setIsAsking(false)
@@ -53,16 +55,34 @@ export function useAiAssistant({
     if (!chatInput.trim()) return
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
-      role: "user",
+      role: 'user',
       text: chatInput.trim(),
       timestamp: Date.now(),
+      attachments: contextFiles.map((d) => ({ id: d.id, name: d.name, type: d.type }))
     }
     setChatHistory((prev) => [...prev, userMessage])
-    setChatInput("")
+    setChatInput('')
     setIsAsking(true)
-    const result = await aiAssistantService.ask(userMessage.text, session, activeDoc)
+
+    const result = await aiAssistantService.ask(userMessage.text, chatHistory, session, activeDoc, contextFiles)
+
+    // Efeito de "streaming" simples (opcional, mas melhora o feeling)
     setChatHistory((prev) => [...prev, result.assistant])
+    setContextFiles([]) // Limpa contexto após envio
     setIsAsking(false)
+  }
+
+  const addFileToContext = (meta: VbaDocumentMeta) => {
+    if (!session) return
+    const doc = session.documents[meta.id]
+    if (doc && !contextFiles.some(d => d.id === doc.id)) {
+      setContextFiles(prev => [...prev, doc])
+    }
+  }
+
+
+  const removeFileFromContext = (docId: string) => {
+    setContextFiles(prev => prev.filter(d => d.id !== docId))
   }
 
   return {
@@ -70,7 +90,11 @@ export function useAiAssistant({
     setChatInput,
     chatHistory,
     isAsking,
+    contextFiles,
     runQuickAction,
     sendPrompt,
+    addFileToContext,
+    removeFileFromContext
   }
 }
+

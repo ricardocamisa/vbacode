@@ -41,8 +41,10 @@ function buildResponse(
   }
 }
 
+import { geminiService } from "./gemini"
+
 export class AiAssistantService {
-  private key = "vbacode-chat-history"
+  private key = 'vbacode-chat-history'
 
   readHistory(): ChatMessage[] {
     const raw = localStorage.getItem(this.key)
@@ -60,28 +62,58 @@ export class AiAssistantService {
 
   async ask(
     prompt: string,
+    history: ChatMessage[],
     session: FileSession | null,
     activeDoc: VbaDocument | null,
-    action?: AiQuickAction,
+    contextFiles: VbaDocument[] = [],
+    action?: AiQuickAction
   ): Promise<{ assistant: ChatMessage; patch?: string; newFileName?: string }> {
-    const contextName = session?.project?.name ?? "sem projeto"
-    const actionResult = action ? buildResponse(action, activeDoc) : null
+    // Se for uma ação rápida, usamos o gerador de mock por enquanto para manter a lógica de patches
+    // Mas o chat principal usa o Gemini real
+    if (action) {
+      const actionResult = buildResponse(action, activeDoc)
+      return {
+        assistant: {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          text: actionResult.text,
+          timestamp: Date.now()
+        },
+        patch: actionResult.patch,
+        newFileName: actionResult.newFileName
+      }
+    }
 
-    const text =
-      actionResult?.text ??
-      `Contexto ativo: ${contextName}. Recebi: "${prompt}". Posso alterar módulos, explicar código e sugerir refactors em segurança.`
+    try {
+      // Injetamos o activeDoc no contexto se não estiver lá
+      const finalContext = [...contextFiles]
+      if (activeDoc && !finalContext.some((d) => d.id === activeDoc.id)) {
+        finalContext.push(activeDoc)
+      }
 
-    return {
-      assistant: {
-        id: crypto.randomUUID(),
-        role: "assistant",
-        text,
-        timestamp: Date.now(),
-      },
-      patch: actionResult?.patch,
-      newFileName: actionResult?.newFileName,
+      const responseText = await geminiService.generateResponse(prompt, history, finalContext)
+
+      return {
+        assistant: {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          text: responseText,
+          timestamp: Date.now(),
+          attachments: finalContext.map(d => ({ id: d.id, name: d.name, type: d.type }))
+        }
+      }
+    } catch (err: any) {
+      return {
+        assistant: {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          text: `Erro ao contactar o Antigravity (Gemini): ${err.message}`,
+          timestamp: Date.now()
+        }
+      }
     }
   }
 }
+
 
 export const aiAssistantService = new AiAssistantService()

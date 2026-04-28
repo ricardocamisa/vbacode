@@ -19,7 +19,9 @@ const api = {
   fs: {
     readFile: (path: string) => ipcRenderer.invoke('fs:read-file', path),
     writeFile: (path: string, buffer: Uint8Array) =>
-      ipcRenderer.invoke('fs:write-file', path, buffer)
+      ipcRenderer.invoke('fs:write-file', path, buffer),
+    openDialog: () =>
+      ipcRenderer.invoke('fs:open-dialog') as Promise<{ filePath: string; buffer: number[] } | null>
   },
   platform: process.platform
 }

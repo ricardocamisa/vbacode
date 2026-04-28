@@ -49,7 +49,6 @@ function App(): React.JSX.Element {
   const [isExplorerOpen, setIsExplorerOpen] = useState(true)
   const [isConsoleOpen, setIsConsoleOpen] = useState(true)
   const [isAiOpen, setIsAiOpen] = useState(true)
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const explorerPanelRef = useRef<PanelImperativeHandle | null>(null)
   const aiPanelRef = useRef<PanelImperativeHandle | null>(null)
   const consolePanelRef = useRef<PanelImperativeHandle | null>(null)
@@ -156,8 +155,9 @@ function App(): React.JSX.Element {
   }, [isConsoleOpen])
 
   const triggerFileSelect = (): void => {
-    fileInputRef.current?.click()
+    workspace.handleOpenDialog()
   }
+
 
   return (
     <TooltipProvider delayDuration={150}>
@@ -165,8 +165,7 @@ function App(): React.JSX.Element {
         <Titlebar
           status={workspace.status}
           onOpenCommand={() => setCommandOpen(true)}
-          onFileChange={workspace.handleOpenWorkbook}
-          fileInputRef={fileInputRef}
+          onFileOpen={workspace.handleOpenDialog}
           isExplorerOpen={isExplorerOpen}
           toggleExplorer={() => setIsExplorerOpen((current) => !current)}
           isConsoleOpen={isConsoleOpen}
@@ -243,9 +242,15 @@ function App(): React.JSX.Element {
                       setChatInput={aiAssistant.setChatInput}
                       chatHistory={aiAssistant.chatHistory}
                       isAsking={aiAssistant.isAsking}
+                      contextFiles={aiAssistant.contextFiles}
+                      allNodes={workspace.allNodes}
                       sendPrompt={aiAssistant.sendPrompt}
                       runQuickAction={aiAssistant.runQuickAction}
+                      addFileToContext={aiAssistant.addFileToContext}
+                      removeFileFromContext={aiAssistant.removeFileFromContext}
                     />
+
+
                   </ResizablePanel>
                 </ResizablePanelGroup>
               </ResizablePanel>

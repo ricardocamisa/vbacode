@@ -1,5 +1,4 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
-import type { FileSession } from '../shared/vba'
 
 interface WindowControlsApi {
   minimize: () => Promise<void>
@@ -10,21 +9,20 @@ interface WindowControlsApi {
   subscribeWindowState: (callback: (isMaximized: boolean) => void) => () => void
 }
 
-interface VbaModule {
-  name: string
-  content: string
-  type: 'module' | 'class' | 'form' | 'excel'
+interface OpenDialogResult {
+  filePath: string
+  buffer: number[]
 }
 
-interface VbaApi {
-  parseFile: (buffer: Uint8Array) => Promise<VbaModule[]>
-  parseFilePath: (path: string) => Promise<FileSession>
-  saveFilePath: (session: FileSession) => Promise<FileSession>
+interface FsApi {
+  readFile: (path: string) => Promise<Uint8Array>
+  writeFile: (path: string, buffer: Uint8Array) => Promise<void>
+  openDialog: () => Promise<OpenDialogResult | null>
 }
 
 interface RendererApi {
   window: WindowControlsApi
-  vba: VbaApi
+  fs: FsApi
   platform: string
 }
 

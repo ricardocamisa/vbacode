@@ -17,7 +17,7 @@ export async function parseOfficeFileMain(
   let ribbon: VbaDocumentMeta | undefined
 
   for (const mod of vbaModules) {
-    const id = `${mod.type}-${globalThis.crypto.randomUUID()}`
+    const id = `${mod.type}-${mod.name}`
     const meta: VbaDocumentMeta = {
       id,
       name: mod.name,
@@ -47,7 +47,7 @@ export async function parseOfficeFileMain(
   const projectName = baseName.replace(/\.(xlsm|xlam|xlsb|xls)$/i, '')
 
   const project: VbaProject = {
-    id: `project-${globalThis.crypto.randomUUID()}`,
+    id: `project-${projectName}`,
     name: projectName,
     sourceFileName: baseName,
     workbookName: projectName,
@@ -72,12 +72,8 @@ export async function saveOfficeFileMain(
     return sourceBuffer
   }
 
-  const missingSource = changedDocuments.find((document) => !document.sourceStreamPath)
-  if (missingSource) {
-    throw new Error(
-      `The object "${missingSource.name}" cannot be saved back to the original file yet.`
-    )
-  }
+  // Removido o bloqueio para novos objetos (missingSource)
+  // Tentaremos salvá-los e atualizar o PROJECT stream
 
   return await writeDocumentsToOfficeBuffer(sourceBuffer, changedDocuments)
 }
@@ -108,25 +104,74 @@ async function writeDocumentsToOfficeBuffer(
 function writeDocumentsToCfbBuffer(sourceBuffer: Uint8Array, documents: VbaDocument[]): Uint8Array {
   const cfb = CFB.read(sourceBuffer, { type: 'array' })
 
-  for (const document of documents) {
-    const streamPath = document.sourceStreamPath
-    if (!streamPath) continue
+  // 1. Atualizar o arquivo PROJECT para incluir novos objetos e referências
+  updateProjectStream(cfb, documents)
 
-    const entry = findEntry(cfb, streamPath)
-    if (!entry) {
-      throw new Error(`Unable to locate the VBA stream for "${document.name}".`)
+  for (const document of documents) {
+    let streamPath = document.sourceStreamPath
+
+    // Se não tem streamPath (novo objeto), tenta inferir ou criar no VBA/
+    if (!streamPath) {
+      streamPath = `VBA/${document.name}`
     }
 
-    const nextSource = buildModuleSource(document)
-    const compressedStream = compressVba(nextSource)
-    
-    // Atualiza o conteúdo e o tamanho no container CFB
-    entry.content = Array.from(compressedStream)
-    entry.size = compressedStream.length
+    let entry = findEntry(cfb, streamPath)
+
+    if (!entry) {
+      // Se não existe, tentamos adicionar a entrada se a biblioteca permitir
+      try {
+        if (CFB.utils && (CFB.utils as any).cfb_add) {
+          entry = (CFB.utils as any).cfb_add(cfb, streamPath, { type: 2 })
+        }
+      } catch (e) {
+        console.warn(`Could not create new stream for ${document.name}:`, e)
+      }
+    }
+
+    if (entry) {
+      const nextSource = buildModuleSource(document)
+      const compressedStream = compressVba(nextSource)
+
+      // Atualiza o conteúdo e o tamanho no container CFB
+      entry.content = Array.from(compressedStream)
+      entry.size = compressedStream.length
+    }
   }
 
   return new Uint8Array(CFB.write(cfb, { type: 'array' }) as number[])
 }
+
+function updateProjectStream(cfb: CFB.CFB$Container, documents: VbaDocument[]): void {
+  const projectEntry = findEntry(cfb, 'PROJECT')
+  if (!projectEntry || !projectEntry.content) return
+
+  const decoder = new TextDecoder('windows-1252')
+  let text = decoder.decode(new Uint8Array(projectEntry.content as number[]))
+  let modified = false
+
+  for (const doc of documents) {
+    if (!text.includes(doc.name)) {
+      const line =
+        doc.type === 'module'
+          ? `Module=${doc.name}`
+          : doc.type === 'class'
+            ? `Class=${doc.name}`
+            : doc.type === 'form'
+              ? `BaseClass=${doc.name}`
+              : `Document=${doc.name}/&H00000000`
+
+      text += `\r\n${line}`
+      modified = true
+    }
+  }
+
+  if (modified) {
+    const encoded = encodeWindows1252(text)
+    projectEntry.content = Array.from(encoded)
+    projectEntry.size = encoded.length
+  }
+}
+
 
 function findEntry(cfb: CFB.CFB$Container, streamPath: string): CFB.CFB$Entry | null {
   const direct = CFB.find(cfb, streamPath)
