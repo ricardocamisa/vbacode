@@ -1,8 +1,15 @@
-import { useEffect, useState } from "react"
-import { aiAssistantService, type AiQuickAction } from "@renderer/features/vba/services/ai-assistant"
-import { vbaWorkspaceService } from "@renderer/features/vba/services/vba-workspace"
-import type { ChatMessage, FileSession, VbaDocument, VbaDocumentMeta } from "@renderer/features/vba/types"
-
+import { useEffect, useState } from 'react'
+import {
+  aiAssistantService,
+  type AiQuickAction
+} from '@renderer/features/vba/services/ai-assistant'
+import { vbaWorkspaceService } from '@renderer/features/vba/services/vba-workspace'
+import type {
+  ChatMessage,
+  FileSession,
+  VbaDocument,
+  VbaDocumentMeta
+} from '@renderer/features/vba/types'
 
 interface UseAiAssistantProps {
   session: FileSession | null
@@ -18,7 +25,17 @@ export function useAiAssistant({
   activeDoc,
   setSession,
   setActiveDocId
-}: UseAiAssistantProps) {
+}: UseAiAssistantProps): {
+  chatInput: string
+  setChatInput: React.Dispatch<React.SetStateAction<string>>
+  chatHistory: ChatMessage[]
+  isAsking: boolean
+  contextFiles: VbaDocument[]
+  runQuickAction: (action: AiQuickAction) => Promise<void>
+  sendPrompt: () => Promise<void>
+  addFileToContext: (meta: VbaDocumentMeta) => void
+  removeFileFromContext: (docId: string) => void
+} {
   const [chatInput, setChatInput] = useState('')
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([])
   const [isAsking, setIsAsking] = useState(false)
@@ -35,17 +52,28 @@ export function useAiAssistant({
   const runQuickAction = async (action: AiQuickAction): Promise<void> => {
     if (!session) return
     setIsAsking(true)
-    const result = await aiAssistantService.ask('', chatHistory, session, activeDoc, contextFiles, action)
+    const result = await aiAssistantService.ask(
+      '',
+      chatHistory,
+      session,
+      activeDoc,
+      contextFiles,
+      action
+    )
     if (result.newFileName) {
       const withFile = vbaWorkspaceService.createDocument(session, 'module', result.newFileName)
       const newId = withFile.project.modules[withFile.project.modules.length - 1]?.id
       setSession(withFile)
       if (newId && result.patch) {
-        setSession(vbaWorkspaceService.updateDocument(withFile, newId, result.patch, 'AI generated'))
+        setSession(
+          vbaWorkspaceService.updateDocument(withFile, newId, result.patch, 'AI generated')
+        )
         setActiveDocId(newId)
       }
     } else if (result.patch && activeDocId && session) {
-      setSession(vbaWorkspaceService.updateDocument(session, activeDocId, result.patch, 'AI suggestion'))
+      setSession(
+        vbaWorkspaceService.updateDocument(session, activeDocId, result.patch, 'AI suggestion')
+      )
     }
     setChatHistory((prev) => [...prev, result.assistant])
     setIsAsking(false)
@@ -64,7 +92,13 @@ export function useAiAssistant({
     setChatInput('')
     setIsAsking(true)
 
-    const result = await aiAssistantService.ask(userMessage.text, chatHistory, session, activeDoc, contextFiles)
+    const result = await aiAssistantService.ask(
+      userMessage.text,
+      chatHistory,
+      session,
+      activeDoc,
+      contextFiles
+    )
 
     // Efeito de "streaming" simples (opcional, mas melhora o feeling)
     setChatHistory((prev) => [...prev, result.assistant])
@@ -72,17 +106,16 @@ export function useAiAssistant({
     setIsAsking(false)
   }
 
-  const addFileToContext = (meta: VbaDocumentMeta) => {
+  const addFileToContext = (meta: VbaDocumentMeta): void => {
     if (!session) return
     const doc = session.documents[meta.id]
-    if (doc && !contextFiles.some(d => d.id === doc.id)) {
-      setContextFiles(prev => [...prev, doc])
+    if (doc && !contextFiles.some((d) => d.id === doc.id)) {
+      setContextFiles((prev) => [...prev, doc])
     }
   }
 
-
-  const removeFileFromContext = (docId: string) => {
-    setContextFiles(prev => prev.filter(d => d.id !== docId))
+  const removeFileFromContext = (docId: string): void => {
+    setContextFiles((prev) => prev.filter((d) => d.id !== docId))
   }
 
   return {
@@ -97,4 +130,3 @@ export function useAiAssistant({
     removeFileFromContext
   }
 }
-

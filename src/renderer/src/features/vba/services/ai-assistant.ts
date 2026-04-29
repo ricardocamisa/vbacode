@@ -1,47 +1,23 @@
-import type { ChatMessage, FileSession, VbaDocument } from '../types'
+function extractVbaCode(text: string): string | null {
+  // Tenta encontrar bloco vba
+  const vbaMatch = text.match(/```vba\n([\s\S]*?)\n```/i)
+  if (vbaMatch) return vbaMatch[1].trim()
 
-export type AiQuickAction = 'generate-module' | 'refactor-function' | 'explain-code'
+  // Tenta encontrar bloco genérico se vba falhar
+  const generalMatch = text.match(/```[\s\S]*?\n([\s\S]*?)\n```/i)
+  if (generalMatch) return generalMatch[1].trim()
 
-function snippet(content: string): string {
-  return content.split('\n').slice(0, 10).join('\n')
+  return null
 }
 
-function buildResponse(
-  action: AiQuickAction,
-  activeDoc: VbaDocument | null
-): { text: string; patch?: string; newFileName?: string } {
-  if (!activeDoc) {
-    return { text: 'Abra um ficheiro para eu ter contexto e poder ajudar melhor.' }
-  }
-
-  if (action === 'generate-module') {
-    return {
-      text: `Criei proposta de módulo utilitário para ${activeDoc.name}.`,
-      newFileName: 'GeneratedHelpers',
-      patch: [
-        'Option Explicit',
-        '',
-        'Public Function NormalizeText(ByVal value As String) As String',
-        '    NormalizeText = Trim$(value)',
-        'End Function'
-      ].join('\n')
-    }
-  }
-
-  if (action === 'refactor-function') {
-    return {
-      text: `Sugestão de refactor para ${activeDoc.name}: extraia validações para funções privadas e reduza efeitos colaterais.`,
-      patch: snippet(activeDoc.content)
-    }
-  }
-
-  return {
-    text: `Resumo do ficheiro ${activeDoc.name}: parece conter rotinas de UI/processamento; considere dividir em camadas.`,
-    patch: snippet(activeDoc.content)
-  }
-}
-
+import { ChatMessage, FileSession, VbaDocument } from '../types'
 import { geminiService } from './gemini'
+
+export type AiQuickAction =
+  | 'generate-module'
+  | 'refactor-function'
+  | 'explain-code'
+  | 'ask-anything'
 
 export class AiAssistantService {
   private key = 'vbacode-chat-history'
@@ -68,29 +44,44 @@ export class AiAssistantService {
     contextFiles: VbaDocument[] = [],
     action?: AiQuickAction
   ): Promise<{ assistant: ChatMessage; patch?: string; newFileName?: string }> {
-    // Se for uma ação rápida, usamos o gerador de mock por enquanto para manter a lógica de patches
-    // Mas o chat principal usa o Gemini real
-    if (action) {
-      const actionResult = buildResponse(action, activeDoc)
-      return {
-        assistant: {
-          id: crypto.randomUUID(),
-          role: 'assistant',
-          text: actionResult.text,
-          timestamp: Date.now()
-        },
-        patch: actionResult.patch,
-        newFileName: actionResult.newFileName
-      }
+    let finalPrompt = prompt
+    let systemInstructions = ''
+
+    if (action === 'generate-module') {
+      finalPrompt =
+        'Crie um novo módulo VBA com funções utilitárias úteis para um projeto Excel. Forneça apenas o código VBA num bloco de código markdown.'
+      systemInstructions =
+        'O utilizador quer um NOVO módulo. Sugira um nome de ficheiro adequado no início da resposta como "FILENAME: NomeDoModulo".'
+    } else if (action === 'refactor-function') {
+      if (!activeDoc) throw new Error('Selecione um ficheiro para refactorizar.')
+      finalPrompt = `Refactorize o seguinte código VBA do ficheiro ${activeDoc.name} para melhorar a legibilidade e performance:\n\n${activeDoc.content}`
+      systemInstructions =
+        'Forneça uma explicação breve seguida do código refactorizado num bloco markdown.'
+    } else if (action === 'explain-code') {
+      if (!activeDoc) throw new Error('Selecione um ficheiro para explicar.')
+      finalPrompt = `Explique detalhadamente o que o código no ficheiro ${activeDoc.name} faz:\n\n${activeDoc.content}`
     }
 
     try {
-      // Injetamos o activeDoc no contexto se não estiver lá
       const finalContext = [...contextFiles]
       if (activeDoc && !finalContext.some((d) => d.id === activeDoc.id)) {
         finalContext.push(activeDoc)
       }
-      const responseText = await geminiService.generateResponse(prompt, history, finalContext)
+
+      const responseText = await geminiService.generateResponse(
+        systemInstructions ? `${systemInstructions}\n\n${finalPrompt}` : finalPrompt,
+        history,
+        finalContext
+      )
+
+      const patch = extractVbaCode(responseText)
+      let newFileName: string | undefined
+
+      if (action === 'generate-module') {
+        const nameMatch = responseText.match(/FILENAME:\s*(\w+)/i)
+        newFileName = nameMatch ? nameMatch[1] : 'NewModule'
+      }
+
       return {
         assistant: {
           id: crypto.randomUUID(),
@@ -98,14 +89,16 @@ export class AiAssistantService {
           text: responseText,
           timestamp: Date.now(),
           attachments: finalContext.map((d) => ({ id: d.id, name: d.name, type: d.type }))
-        }
+        },
+        patch: patch || undefined,
+        newFileName
       }
     } catch (err: any) {
       return {
         assistant: {
           id: crypto.randomUUID(),
           role: 'assistant',
-          text: `Erro ao contactar o Antigravity (Gemini): ${err.message}`,
+          text: `Erro de Produção (Gemini): ${err.message}`,
           timestamp: Date.now()
         }
       }
