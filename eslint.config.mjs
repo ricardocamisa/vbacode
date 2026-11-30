@@ -28,5 +28,12 @@ export default defineConfig(
       ...eslintPluginReactRefresh.configs.vite.rules
     }
   },
+  {
+    files: ['src/renderer/src/hooks/*.tsx'],
+    rules: {
+      // Provider modules intentionally export both a component and its hook.
+      'react-refresh/only-export-components': 'off'
+    }
+  },
   eslintConfigPrettier
 )

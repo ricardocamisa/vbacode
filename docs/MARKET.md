@@ -1,0 +1,205 @@
+# Estratégia de mercado — vbacode vs Ribdim
+
+Este documento define uma estratégia agressiva, mas verificável. Não assume
+paridade total com o Ribdim e não apresenta funcionalidades futuras como se já
+existissem.
+
+## 1. O que o Ribdim já é
+
+O Ribdim posiciona-se como editor VBA com RibbonX integrado: designer visual,
+callbacks automáticos, exportação `.xlsm`/`.xlam`, IntelliSense, IA Pro,
+integração com Cursor/VS Code/Windsurf e outros editores, snippets, templates,
+gestor de projectos e cursos. É uma aplicação Tauri 2 + React 19, com plano
+gratuito limitado a três exportações por dia e plano Pro pago.
+
+Fontes: [site PT](https://www.ribdim.com/pt/),
+[funcionalidades](https://www.ribdim.com/en/features) e
+[lançamento](https://www.ribdim.com/en/blog/ribdim-launch).
+
+Consequência estratégica: **não vale a pena entrar numa corrida de “mais
+features”**. O Ribdim está mais maduro no designer, no ecossistema de IA e na
+distribuição. O `vbacode` deve atacar uma necessidade diferente e mais
+defensável.
+
+## 2. A tese
+
+> O Ribdim vende conveniência para criar VBA. O `vbacode` vende confiança
+> verificável de que o ficheiro continua válido depois de cada alteração.
+
+Essa tese é sustentada por algo que já existe no produto:
+
+- escrita atómica com verificação pós-escrita;
+- preservação byte a byte dos módulos não editados;
+- backups e restauro;
+- análise estática à escala do projecto;
+- núcleo offline, sem conta nem servidor;
+- cobertura multi-Office no motor, com validação real em Excel `.xlsm`.
+
+É uma posição menos “sexy”, mas muito mais difícil de copiar do que um botão
+de exportação.
+
+## 3. Matriz honesta
+
+| Dimensão | Ribdim | vbacode | Leitura |
+| --- | --- | --- | --- |
+| Designer Ribbon | Maduro, com menus e mais controlos | Separadores, grupos, botões, toggle, editBox, drag-and-drop | Ribdim lidera |
+| Callbacks automáticos | Sim | Sim, só para callbacks em falta | Paridade parcial |
+| Exportação `.xlam` | Sim | Sim, conversão de pacote `.xlsm` validada no Excel | Paridade |
+| Snippets/templates | Sim, com bibliotecas | 12 entradas offline | Paridade inicial |
+| IA integrada | Assistente no editor | BYOK opcional, sem dependência | Modelos diferentes |
+| Editores externos | Cursor/VS Code/Windsurf | Não | Lacuna |
+| Integridade do ficheiro | Não documentada publicamente | Escrita atómica, verificação, backups | Diferencial do vbacode |
+| Análise de projecto | IntelliSense e assistência | Analyzer próprio, multi-módulo | Diferencial discreto |
+| Offline / privacidade | Aplicação nativa; IA Pro | Núcleo 100% offline; IA opcional | Diferencial |
+| Preço | Free limitado + Pro | Core gratuito; Pro por definir | Oportunidade |
+
+A tabela é deliberadamente conservadora: o que não foi testado não é
+apresentado como vantagem.
+
+## 4. Público-alvo
+
+1. **Consultores e freelancers VBA** que entregam ficheiros a clientes e não
+   podem arriscar corrupção ou perda de módulos.
+2. **Equipas financeiras e operacionais** com modelos `.xlsm` críticos,
+   ficheiros antigos e versionamento manual.
+3. **Formação e escolas** que precisam de ambiente offline, em salas sem
+   internet estável e com licenças previsíveis.
+4. **Mercados lusófonos** (Portugal, Brasil, Angola, Moçambique, Cabo Verde):
+   interface e documentação em português, sensibilidade a preço e a internet
+   limitada.
+5. **Empresas com restrições de dados**: não podem enviar código para uma
+   cloud de IA.
+
+## 5. Cunha de entrada
+
+Quatro ofertas de aquisição, por ordem de custo:
+
+1. **Verificador de integridade gratuito.** Arrastar um `.xlsm`, comparar o
+   antes/depois e obter um relatório de módulos, atributos e alterações. É
+   útil sozinho, gera confiança e não exige editar nada.
+2. **Migração sem perda.** Abrir um projecto que já tem Ribbon externo,
+   mostrar o que é suportado e o que será preservado, e nunca reescrever o
+   `customUI` sem intenção explícita. Isto rouba o argumento de “o meu Ribbon
+   vai partir-se”.
+3. **Editor + Ribbon com verificação.** A combinação central: criar ou editar
+   o Ribbon e ver o resultado aberto no Excel, com prova visual e
+   possibilidade de reverter.
+4. **Pacote para equipas.** Perfis de projecto, backups geridos, política de
+   IA desligada por omissão, exportação de relatórios de auditoria.
+
+## 6. Posicionamento e mensagem
+
+Mensagem principal:
+
+> **Edite VBA sem medo de partir o ficheiro.** O `vbacode` verifica cada
+> gravação, preserva o que não tocou e funciona offline.
+
+Mensagens de apoio:
+
+- “O teu Ribbon existente não é substituído em silêncio.”
+- “Cada gravação tem backup e verificação; cada módulo intocado fica
+  byte a byte igual.”
+- “A IA é opcional. O editor não pára se ela faltar.”
+- “Português, Windows antigo e Office 32-bit continuam a ser cidadãos de
+  primeira classe.”
+
+Evitar: “somos melhores que o Ribdim”, “temos tudo o que eles têm” ou
+“substitui o VBE”. Nenhuma dessas frases é defensável hoje.
+
+## 7. Oferta e preço
+
+Proposta, ainda não implementada como facturação:
+
+- **Core gratuito, sem quota de exportação.** O editor, o motor e o Ribbon
+  básico ficam gratuitos. Isto ataca directamente o limite de três
+  exportações/dia do plano gratuito do Ribdim e cria adopção sem atrito.
+- **Pro individual** (preço a testar entre €9–€15/mês ou €79–€119 pagamento
+  único de lançamento): designer Ribbon completo, exportação `.xlam`,
+  biblioteca alargada, relatórios de integridade, actualizações.
+- **Equipa** (por seat, mínimo 5): perfis, backups centralizados, política de
+  IA, trilho de auditoria. O comprador aqui não é o programador; é o gestor
+  de risco.
+- **Educação**: licença de sala offline, sem contas por aluno.
+
+Regra: o Core não pode ser desactivado por servidor. Se a promessa é offline,
+o licenciamento não pode contradizê-la.
+
+## 8. Plano de 90 dias
+
+**Dias 0–30 — prova e arma**
+
+- Publicar um corpus de ficheiros reais e um relatório “antes/depois” com
+  hashes por módulo.
+- Fechar a lacuna `.xlam` com validação no Excel.
+- Criar o verificador de integridade como ferramenta autónoma.
+- Escrever três estudos de caso: modelo financeiro, ficheiro legado `.xls`,
+  Ribbon externo preservado.
+- Corrigir o designer para menus/dropdowns e controlos dinâmicos.
+
+**Dias 31–60 — distribuição**
+
+- Site em português com comparação honesta e preços.
+- Instalador Windows assinado, versão portátil e canal de actualização.
+- Vídeos curtos: “abrir um ficheiro com Ribbon externo”, “verificar uma
+  gravação”, “criar um separador em 60 segundos”.
+- Parcerias com consultoras VBA e formadores; licenças de avaliação de 30
+  dias para clientes deles.
+- Presença em comunidades: Excel/VBA, Reddit, LinkedIn, fóruns lusófonos.
+  Conteúdo técnico, não anúncios genéricos.
+
+**Dias 61–90 — conversão e retenção**
+
+- Programa de early adopters com preço fundador e acesso directo ao roadmap.
+- Migração assistida de projectos Ribdim: abrir, inventariar, preservar.
+- Relatório mensal de integridade para equipas (módulos alterados, backups,
+  falhas de verificação).
+- Medir activação, retenção e taxa de conversão do Core para Pro.
+
+## 9. Tácticas agressivas, mas limpas
+
+- **Comparação pública e verificável.** Tabela de funcionalidades com data,
+  versão e ficheiro de teste. Nada de benchmarks inventados.
+- **“Traga o seu ficheiro mais assustador.”** Campanha para abrir ficheiros
+  antigos e devolver um relatório de integridade gratuito. É aquisição e
+  prova ao mesmo tempo.
+- **Preço de posse vs subscrição.** O público VBA tem aversão a rendas
+  mensais; oferecer pagamento único de lançamento é uma cunha real.
+- **Canal de formação.** Formadores precisam de instalar em salas sem
+  internet; licença de sala é mais fácil de vender do que seats individuais.
+- **Não desvalorizar o Ribdim.** Reconhecer o que ele faz bem aumenta a
+  credibilidade da comparação e evita uma guerra de features perdida.
+
+## 10. Barreira defensável
+
+O que o Ribdim teria de copiar para igualar o `vbacode`:
+
+1. motor MS-OVBA próprio com preservação byte a byte;
+2. verificação pós-escrita e backups com restauro validado;
+3. análise multi-módulo local;
+4. política de Ribbon externo preservado;
+5. núcleo offline sem quota de servidor.
+
+Uma cópia de features é rápida; uma mudança de arquitectura de confiança é
+lenta. É aí que o `vbacode` deve investir.
+
+## 11. Riscos
+
+- **Prometer paridade antes de a ter.** Mata a credibilidade. Este documento
+  e o README devem continuar a distinguir “implementado” de “planeado”.
+- **Licenciamento apresentado como segurança.** O Core offline não pode
+  depender de um servidor que o utilizador não controla.
+- **Complexidade do designer.** Menus e controlos dinâmicos são mais
+  difíceis do que botões; não os anunciar até haver teste no Excel.
+- **Office antigo.** A validação actual é Excel 16 x86. Word/PowerPoint e
+  versões antigas precisam de uma matriz de testes antes de serem vendidos
+  como suportados.
+
+## 12. Métricas
+
+- Downloads do instalador e activação em 7 dias.
+- Percentagem de sessões que abrem um ficheiro real e gravam com sucesso.
+- Número de Ribbons externos abertos sem alteração destrutiva.
+- Tempo até ao primeiro separador Ribbon visível no Excel.
+- Conversão Core → Pro e retenção a 90 dias.
+- Taxa de falhas de verificação pós-escrita (deve ser zero; qualquer caso é
+  um incidente técnico, não um argumento de marketing).
