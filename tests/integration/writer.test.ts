@@ -8,7 +8,74 @@ import { writeVbaProject } from '../../src/core/vba/ovba/writer'
 
 const fixture = new Uint8Array(readFileSync('tests/fixtures/sample.xlsm'))
 
+function formStreams(container: Uint8Array, name: string): Map<string, string> {
+  const cfb = CFB.read(container, { type: 'array' })
+  const prefix = `root entry/${name.toLowerCase()}/`
+  const result = new Map<string, string>()
+  for (let index = 0; index < cfb.FullPaths.length; index++) {
+    const entry = cfb.FileIndex[index]
+    if (entry.type !== 2 || !entry.content) continue
+    const bytes = entry.content as ArrayLike<number>
+    if (bytes.length === 0) continue
+    const path = cfb.FullPaths[index]
+      .split(String.fromCharCode(1))
+      .join('')
+      .split(String.fromCharCode(3))
+      .join('')
+      .toLowerCase()
+    if (!path.startsWith(prefix)) continue
+    result.set(path.slice(prefix.length), Buffer.from(bytes).toString('base64'))
+  }
+  return result
+}
+
 describe('OVBA write roundtrip on a real workbook', () => {
+  it('exposes form caption and dimensions without decoding controls', async () => {
+    const read = await readVbaProject(fixture, 'sample.xlsm')
+    const login = read.project.modules.find((module) => module.name === 'Login')!
+    expect(login.form?.caption).toBe('Autenticação')
+    expect(login.form?.width).toBe(6210)
+    expect(login.form?.height).toBe(5145)
+    expect(login.form?.hasBinaryDesigner).toBe(true)
+  })
+
+  it('preserves every byte of the form designer when code is edited', async () => {
+    const read = await readVbaProject(fixture, 'sample.xlsm')
+    const beforeLogin = formStreams(read.vbaContainer, 'Login')
+    const beforeMain = formStreams(read.vbaContainer, 'Main')
+    expect(beforeLogin.size).toBeGreaterThan(3)
+    expect(beforeMain.size).toBeGreaterThan(3)
+
+    const utils = read.project.modules.find((module) => module.name === 'Utils')!
+    const out = await writeVbaProject(
+      { container: read.vbaContainer, package: fixture, entryName: read.zipEntryName },
+      read.project,
+      [{ module: { ...utils, content: `${utils.content}\n' designer guard\n` }, original: utils }]
+    )
+
+    const after = await readVbaProject(out.bytes, 'designer-guard.xlsm')
+    expect(formStreams(after.vbaContainer, 'Login')).toEqual(beforeLogin)
+    expect(formStreams(after.vbaContainer, 'Main')).toEqual(beforeMain)
+  })
+
+  it('preserves the form designer when only form code changes', async () => {
+    const read = await readVbaProject(fixture, 'sample.xlsm')
+    const before = formStreams(read.vbaContainer, 'Login')
+    const form = read.project.modules.find((module) => module.name === 'Login')!
+    const out = await writeVbaProject(
+      { container: read.vbaContainer, package: fixture, entryName: read.zipEntryName },
+      read.project,
+      [
+        {
+          module: { ...form, content: `${form.content}\nPrivate Sub DesignerGuard()\nEnd Sub\n` },
+          original: form
+        }
+      ]
+    )
+    const after = await readVbaProject(out.bytes, 'form-code.xlsm')
+    expect(formStreams(after.vbaContainer, 'Login')).toEqual(before)
+  })
+
   it('preserves every untouched module', async () => {
     const read = await readVbaProject(fixture, 'sample.xlsm')
     expect(read.project.modules).toHaveLength(10)

@@ -1,5 +1,15 @@
 import { useMemo, useState } from 'react'
-import { Copy, Send, Sparkles, Square, X } from 'lucide-react'
+import {
+  ArrowUp,
+  Braces,
+  Copy,
+  FileCode2,
+  HelpCircle,
+  Settings2,
+  Sparkles,
+  Square,
+  Wand2
+} from 'lucide-react'
 import type { SettingsSnapshot } from '../../../shared/api'
 import type { Diagnostic } from '../../../core/vba/analysis/diagnostics'
 import type { VbaModule } from '../../../core/vba/model'
@@ -9,7 +19,6 @@ interface AiPanelProps {
   snapshot: SettingsSnapshot
   module: VbaModule | null
   diagnostics: Diagnostic[]
-  onClose: () => void
   onOpenSettings: () => void
 }
 
@@ -21,11 +30,10 @@ function RichText({ content }: { content: string }): React.JSX.Element {
         if (index % 2 === 1) {
           const code = part.replace(/^[a-zA-Z0-9]*\n/, '')
           return (
-            <div key={index} style={{ position: 'relative' }}>
+            <div key={index} className="ai-code-wrap">
               <button
-                className="icon-btn"
-                style={{ position: 'absolute', right: 4, top: 4 }}
-                title="Copiar código"
+                className="icon-btn ai-copy"
+                title="Copy code"
                 onClick={() => void navigator.clipboard.writeText(code)}
               >
                 <Copy size={12} />
@@ -35,7 +43,7 @@ function RichText({ content }: { content: string }): React.JSX.Element {
           )
         }
         return part.trim() ? (
-          <p key={index} style={{ margin: '0 0 8px' }}>
+          <p key={index} className="ai-paragraph">
             {part}
           </p>
         ) : null
@@ -43,6 +51,12 @@ function RichText({ content }: { content: string }): React.JSX.Element {
     </div>
   )
 }
+
+const QUICK_ACTIONS: Array<{ action: string; label: string; icon: React.JSX.Element }> = [
+  { action: 'explicar', label: 'Explain', icon: <HelpCircle size={13} /> },
+  { action: 'refactor', label: 'Refactor', icon: <Braces size={13} /> },
+  { action: 'documentar', label: 'Document', icon: <FileCode2 size={13} /> }
+]
 
 export function AiPanel(props: AiPanelProps): React.JSX.Element {
   const { settings } = props.snapshot
@@ -72,41 +86,58 @@ export function AiPanel(props: AiPanelProps): React.JSX.Element {
   return (
     <aside className="ai-panel">
       <div className="ai-header">
-        <Sparkles size={15} style={{ color: 'var(--primary)' }} />
-        <span className="title">Assistente VBA</span>
-        <span className="pill">{settings.plan === 'premium' ? 'Premium' : 'BYOK'}</span>
-        <div className="spacer" />
-        <button className="icon-btn" title="Preferências de IA" onClick={props.onOpenSettings}>
+        <span className="ai-orb">
           <Sparkles size={14} />
-        </button>
-        <button className="icon-btn" title="Fechar" onClick={props.onClose}>
-          <X size={14} />
+        </span>
+        <span className="ai-title">AI Assistant</span>
+        <div className="spacer" />
+        <button className="icon-btn ai-settings" title="AI settings" onClick={props.onOpenSettings}>
+          <Settings2 size={14} />
         </button>
       </div>
 
       {!hasKey ? (
         <div className="ai-gate">
-          <strong>IA opcional.</strong>
+          <span className="ai-orb large">
+            <Sparkles size={18} />
+          </span>
+          <strong>AI is optional.</strong>
           <p>
-            Configure uma chave API para activar explicações, geração de código, correcção e
-            documentação. A chave fica no processo principal, encriptada pelo sistema. O editor
-            continua totalmente funcional sem IA.
+            Configure an API key to enable explanations, refactoring and documentation. The key
+            stays in the main process, encrypted by the operating system. The editor remains fully
+            functional without AI.
           </p>
           <button className="btn primary" onClick={props.onOpenSettings}>
-            Configurar IA
+            Configure AI
           </button>
         </div>
       ) : (
         <>
+          <div className="ai-quick">
+            <span className="ai-section-label">Quick actions</span>
+            <div className="ai-quick-grid">
+              {QUICK_ACTIONS.map((item) => (
+                <button
+                  key={item.action}
+                  className="ai-action"
+                  disabled={ai.sending || !context}
+                  onClick={() => void ai.send('', item.action)}
+                >
+                  {item.icon}
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="ai-body">
             {ai.messages.length === 0 ? (
-              <div className="note">
-                Contexto: <strong>{props.module?.name ?? 'sem módulo'}</strong> · {provider?.label}{' '}
-                / {settings.ai.model}
-                <br />
-                <br />
-                Peça uma explicação, uma correcção ou uma optimização. O código do módulo activo é
-                enviado como contexto apenas quando envia um pedido.
+              <div className="ai-empty">
+                <Wand2 size={17} />
+                <p>
+                  Ask about <strong>{props.module?.name ?? 'the active module'}</strong>. The active
+                  module and its diagnostics are sent only when you submit a request.
+                </p>
               </div>
             ) : null}
             {ai.messages.map((entry) => (
@@ -114,40 +145,40 @@ export function AiPanel(props: AiPanelProps): React.JSX.Element {
                 key={entry.id}
                 className={`ai-message ${entry.role} ${entry.error ? 'error' : ''}`}
               >
-                <div className="meta">
-                  {entry.role === 'user'
-                    ? 'Você'
-                    : `${provider?.label ?? 'IA'}${entry.streaming ? ' · a responder…' : ''}`}
+                {entry.role === 'assistant' ? (
+                  <div className="ai-author">
+                    <span className="ai-author-mark">
+                      <Sparkles size={10} />
+                    </span>
+                    VBACODE AI
+                    {entry.streaming ? <span className="ai-streaming"> · responding…</span> : null}
+                  </div>
+                ) : null}
+                <div className="ai-bubble">
+                  {entry.content ? (
+                    <RichText content={entry.content} />
+                  ) : entry.streaming ? (
+                    '…'
+                  ) : (
+                    ''
+                  )}
                 </div>
-                {entry.content ? <RichText content={entry.content} /> : entry.streaming ? '…' : ''}
               </div>
             ))}
           </div>
-          <div className="ai-actions">
-            {[
-              ['explicar', 'Explicar'],
-              ['otimizar', 'Optimizar'],
-              ['corrigir', 'Corrigir'],
-              ['documentar', 'Documentar'],
-              ['testes', 'Criar testes'],
-              ['refactor', 'Refactorizar']
-            ].map(([action, label]) => (
-              <button
-                key={action}
-                className="chip"
-                disabled={ai.sending || !context}
-                onClick={() => void ai.send('', action)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="ai-compose">
+
+          <form
+            className="ai-compose"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void submit()
+            }}
+          >
             <textarea
               value={input}
               onChange={(event) => setInput(event.target.value)}
               placeholder={
-                context ? 'Pergunte sobre o código VBA…' : 'Abra um módulo para usar o assistente.'
+                context ? 'Ask, search, or make anything…' : 'Open a module to use the assistant.'
               }
               onKeyDown={(event) => {
                 if (event.key === 'Enter' && !event.shiftKey) {
@@ -156,30 +187,33 @@ export function AiPanel(props: AiPanelProps): React.JSX.Element {
                 }
               }}
             />
-            <div className="row">
-              <span className="quota">
-                {settings.ai.model} · {quotaLeft.toLocaleString('pt-PT')} tokens restantes
+            <div className="ai-compose-bar">
+              <span
+                className="ai-chip"
+                title={`${provider?.label ?? 'AI'} · ${settings.ai.model} · ${quotaLeft.toLocaleString('pt-PT')} tokens left`}
+              >
+                <Sparkles size={11} /> Auto
+              </span>
+              <span className="ai-chip">
+                <Braces size={11} /> {props.module ? 'Active module' : 'No context'}
               </span>
               {ai.sending ? (
-                <button className="btn" onClick={() => void ai.stop()}>
-                  <Square size={12} /> Parar
+                <button type="button" className="ai-send stop" onClick={() => void ai.stop()}>
+                  <Square size={12} />
                 </button>
               ) : (
                 <button
-                  className="btn primary"
-                  onClick={() => void submit()}
+                  type="submit"
+                  className="ai-send"
                   disabled={!context || !input.trim()}
+                  title="Send"
                 >
-                  <Send size={12} /> Enviar
+                  <ArrowUp size={15} />
                 </button>
               )}
             </div>
-            {ai.lastError ? (
-              <span className="help" style={{ color: 'var(--danger)' }}>
-                {ai.lastError}
-              </span>
-            ) : null}
-          </div>
+            {ai.lastError ? <span className="ai-error">{ai.lastError}</span> : null}
+          </form>
         </>
       )}
     </aside>

@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
-import { FileCode2, FolderOpen, Upload, X } from 'lucide-react'
+import { Box, Braces, FileCode2, FileSpreadsheet, FolderOpen, PanelTop, X } from 'lucide-react'
 import type { AppSettings } from '../../../shared/api'
 import type { Diagnostic } from '../../../core/vba/analysis/diagnostics'
-import type { VbaModule, VbaProject } from '../../../core/vba/model'
+import type { ModuleKind, VbaModule, VbaProject } from '../../../core/vba/model'
+import { moduleDisplayName } from '../lib/moduleName'
 import {
   applyMonacoTheme,
   monaco,
@@ -31,8 +32,16 @@ interface EditorAreaProps {
   onChange: (id: string, content: string) => void
   onCursor: (line: number, column: number) => void
   onOpenProject: () => void
-  onImport: () => void
+  onCreate: (kind: ModuleKind) => void
   onQuickOpen: () => void
+}
+
+const KIND_ICON: Record<ModuleKind, React.JSX.Element> = {
+  document: <FileSpreadsheet size={13} />,
+  form: <PanelTop size={13} />,
+  class: <Box size={13} />,
+  module: <FileCode2 size={13} />,
+  ribbon: <Braces size={13} />
 }
 
 function moduleIdFromModel(model: monaco.editor.ITextModel): string {
@@ -60,7 +69,7 @@ export function EditorArea(props: EditorAreaProps): React.JSX.Element {
       theme: 'vba-dark',
       fontFamily: "'JetBrains Mono', 'Cascadia Code', Consolas, monospace",
       fontSize: props.settings.fontSize,
-      lineHeight: Math.round(props.settings.fontSize * 1.6),
+      lineHeight: Math.round(props.settings.fontSize * 1.5),
       minimap: { enabled: props.settings.minimap, scale: 1 },
       wordWrap: props.settings.wordWrap ? 'on' : 'off',
       tabSize: 4,
@@ -72,7 +81,7 @@ export function EditorArea(props: EditorAreaProps): React.JSX.Element {
       cursorBlinking: 'smooth',
       scrollBeyondLastLine: false,
       automaticLayout: true,
-      padding: { top: 10, bottom: 24 },
+      padding: { top: 4, bottom: 24 },
       folding: true,
       foldingHighlight: true,
       showFoldingControls: 'mouseover',
@@ -113,6 +122,23 @@ export function EditorArea(props: EditorAreaProps): React.JSX.Element {
     }
     // Editor is created once; option changes are applied by a separate effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const handle = (event: Event): void => {
+      const command = (event as CustomEvent<string>).detail
+      const editor = editorRef.current
+      if (!editor) return
+      if (command === 'undo') editor.trigger('menu', 'undo', null)
+      else if (command === 'redo') editor.trigger('menu', 'redo', null)
+      else if (command === 'selectAll') {
+        const model = editor.getModel()
+        if (model) editor.setSelection(model.getFullModelRange())
+        editor.focus()
+      }
+    }
+    window.addEventListener('vbacode:editor-command', handle)
+    return () => window.removeEventListener('vbacode:editor-command', handle)
   }, [])
 
   useEffect(() => {
@@ -167,7 +193,7 @@ export function EditorArea(props: EditorAreaProps): React.JSX.Element {
     if (!editor) return
     editor.updateOptions({
       fontSize: props.settings.fontSize,
-      lineHeight: Math.round(props.settings.fontSize * 1.6),
+      lineHeight: Math.round(props.settings.fontSize * 1.5),
       minimap: { enabled: props.settings.minimap, scale: 1 },
       wordWrap: props.settings.wordWrap ? 'on' : 'off'
     })
@@ -244,53 +270,88 @@ export function EditorArea(props: EditorAreaProps): React.JSX.Element {
                 if (event.key === 'Enter') props.onSelect(module.id)
               }}
             >
-              {props.dirty.has(module.id) ? <span className="dot" /> : null}
-              <span>{module.name}</span>
-              <span
-                className="close"
-                role="button"
-                tabIndex={0}
-                title="Fechar separador"
-                onClick={(event) => {
-                  event.stopPropagation()
-                  props.onCloseTab(module.id)
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') props.onCloseTab(module.id)
-                }}
-              >
-                <X size={12} />
-              </span>
+              <span className={`file-icon ${module.kind}`}>{KIND_ICON[module.kind]}</span>
+              <span className="tab-name">{moduleDisplayName(module)}</span>
+              {props.dirty.has(module.id) ? (
+                <span className="dot" title="Unsaved changes" />
+              ) : (
+                <span
+                  className="close"
+                  role="button"
+                  tabIndex={0}
+                  title="Close"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    props.onCloseTab(module.id)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') props.onCloseTab(module.id)
+                  }}
+                >
+                  <X size={12} />
+                </span>
+              )}
             </div>
           ))}
         </div>
       ) : null}
+      <div className={`form-banner ${activeModule?.kind === 'form' ? 'visible' : ''}`}>
+        {activeModule?.kind === 'form' ? (
+          <>
+            <span className="form-banner-label">FORM DESIGNER</span>
+            <span className="form-banner-title">
+              {activeModule.form?.caption || activeModule.name}
+            </span>
+            {activeModule.form ? (
+              <span className="form-banner-meta">
+                {Math.round(activeModule.form.width / 20)} ×{' '}
+                {Math.round(activeModule.form.height / 20)} pt · binary designer preserved
+              </span>
+            ) : (
+              <span className="form-banner-meta">designer metadata unavailable</span>
+            )}
+          </>
+        ) : null}
+      </div>
       <div className="editor-host" ref={hostRef}>
         {!props.project || !activeModule ? (
-          <div className="empty-state">
-            <FileCode2 size={38} style={{ color: 'var(--primary)' }} />
-            <h2>
-              {props.project ? 'Escolha um módulo' : 'Editor VBA profissional, offline e privado'}
-            </h2>
-            <p>
-              {props.project
-                ? 'Abra um módulo no explorador para começar a editar. A análise estática corre localmente.'
-                : 'Abra um ficheiro .xlsm/.xlam/.xls com VBA. Edite módulos, analise o código, navegue entre procedimentos e exporte .bas/.cls/.frm. Nada é enviado para a nuvem.'}
-            </p>
-            <div className="actions">
-              <button className="btn primary" onClick={props.onOpenProject}>
-                <FolderOpen size={14} /> Abrir projecto
+          !props.project ? (
+            <div className="empty-state launch-state">
+              <div className="launch-wordmark">VBACODE</div>
+              <p>Open a VBA project to start editing your code intelligently and integrated.</p>
+              <button className="btn primary launch-button" onClick={props.onOpenProject}>
+                <FolderOpen size={14} /> Select Excel Project
               </button>
-              {props.project ? (
-                <button className="btn" onClick={props.onImport}>
-                  <Upload size={14} /> Importar módulo
-                </button>
-              ) : null}
+              <span className="hint">Ctrl+O open · Ctrl+S save · Ctrl+P find module</span>
             </div>
-            <span className="hint">
-              Ctrl+O abrir · Ctrl+S guardar · Ctrl+P ir para módulo · Shift+Alt+F formatar
-            </span>
-          </div>
+          ) : (
+            <div className="empty-state start-state">
+              <h2>Start Coding</h2>
+              <p>
+                Select a file from the sidebar explorer or create a new component for your project.
+              </p>
+              <div className="component-cards">
+                {(
+                  [
+                    ['module', 'Module', 'NEW .BAS FILE', <FileCode2 key="module" size={18} />],
+                    ['class', 'Class', 'NEW .CLS FILE', <Box key="class" size={18} />],
+                    ['form', 'Form', 'NEW .FRM FILE', <PanelTop key="form" size={18} />]
+                  ] as Array<[ModuleKind, string, string, React.JSX.Element]>
+                ).map(([kind, title, subtitle, icon]) => (
+                  <button
+                    className="component-card"
+                    key={kind}
+                    onClick={() => props.onCreate(kind)}
+                    title={`Create ${title.toLowerCase()}`}
+                  >
+                    <span className="component-card-icon">{icon}</span>
+                    <strong>{title}</strong>
+                    <span>{subtitle}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )
         ) : null}
       </div>
     </section>

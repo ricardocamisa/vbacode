@@ -15,6 +15,18 @@ export interface VbaReference {
   libid: string
 }
 
+/** Designer metadata that can be read without decoding the binary control
+ * stream. Dimensions are in twips, exactly as VBE stores them. */
+export interface VbaFormInfo {
+  caption?: string
+  width: number
+  height: number
+  /** CFB storage that owns `VBFrame`, `f` and the embedded controls. */
+  storagePath: string
+  /** True when the `f` stream (MS-OFORMS control data) is present. */
+  hasBinaryDesigner: boolean
+}
+
 export interface VbaModule {
   /** Stable identifier inside the project (`kind:Name`, lower-cased name part). */
   id: string
@@ -37,6 +49,8 @@ export interface VbaModule {
   codePage: number
   /** Designer/type information read from the PROJECT stream. */
   docString?: string
+  /** UserForm designer metadata (only for `kind === 'form'`). */
+  form?: VbaFormInfo
   readOnly?: boolean
   /** `true` when the module only exists in memory (created by the user). */
   isNew?: boolean
@@ -57,6 +71,8 @@ export interface VbaProject {
   documents: VbaDocumentInfo[]
   /** Ribbon customisation XML, when present in the package. */
   ribbon?: VbaModule
+  /** Digital-signature parts found in the OOXML package. */
+  signatures: string[]
   warnings: string[]
 }
 

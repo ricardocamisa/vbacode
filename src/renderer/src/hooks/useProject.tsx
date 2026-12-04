@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -59,11 +60,13 @@ interface ProjectStateValue {
   ribbonDirty: boolean
   notification: Notification | null
   reveal: RevealRequest | null
+  runtimeLog: string[]
+  appendRuntimeLog: (line: string) => void
   busy: boolean
   open: () => Promise<void>
   openPath: (path: string) => Promise<void>
   restoreBackup: (path: string) => Promise<void>
-  save: (saveAs?: boolean) => Promise<void>
+  save: (saveAs?: boolean) => Promise<boolean>
   closeProject: () => Promise<void>
   setActive: (id: string) => void
   closeTab: (id: string) => void
@@ -140,6 +143,7 @@ export function useProjectState(): ProjectStateValue {
   const [ribbonDirty, setRibbonDirty] = useState(false)
   const [notification, setNotification] = useState<Notification | null>(null)
   const [reveal, setReveal] = useState<RevealRequest | null>(null)
+  const [runtimeLog, setRuntimeLog] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
 
   const projectRef = useRef<VbaProject | null>(null)
@@ -166,6 +170,11 @@ export function useProjectState(): ProjectStateValue {
       setNotification((current) => (current?.id === entry.id ? null : current))
     }, 5000)
   }
+
+  const appendRuntimeLog = useCallback((line: string): void => {
+    const stamp = new Date().toLocaleTimeString('pt-PT', { hour12: false })
+    setRuntimeLog((current) => [...current, `${stamp} ${line}`].slice(-80))
+  }, [])
 
   useEffect(() => {
     if (!project) return
@@ -279,9 +288,9 @@ export function useProjectState(): ProjectStateValue {
     }
   }
 
-  const save = async (saveAs = false): Promise<void> => {
+  const save = async (saveAs = false): Promise<boolean> => {
     const current = projectRef.current
-    if (!current) return
+    if (!current) return false
     if (
       dirtyRef.current.size === 0 &&
       deletedRef.current.length === 0 &&
@@ -289,7 +298,7 @@ export function useProjectState(): ProjectStateValue {
       !saveAs
     ) {
       notify('info', 'Não há alterações para guardar.')
-      return
+      return true
     }
     setBusy(true)
     try {
@@ -357,8 +366,10 @@ export function useProjectState(): ProjectStateValue {
           result.backupPath ? ' — backup criado' : ''
         }`
       )
+      return true
     } catch (reason) {
       notify('error', reason instanceof Error ? reason.message : 'Falha ao guardar o projecto.')
+      return false
     } finally {
       setBusy(false)
     }
@@ -772,6 +783,8 @@ export function useProjectState(): ProjectStateValue {
       updateRibbon,
       createRibbon,
       generateRibbonCallbacks,
+      runtimeLog,
+      appendRuntimeLog,
       dismissNotification: () => setNotification(null)
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- handlers close over refs; state setters are stable
@@ -794,6 +807,8 @@ export function useProjectState(): ProjectStateValue {
       ribbonDirty,
       notification,
       reveal,
+      runtimeLog,
+      appendRuntimeLog,
       busy
     ]
   )

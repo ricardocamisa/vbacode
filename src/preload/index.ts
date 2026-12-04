@@ -12,7 +12,10 @@ import {
   type SaveProjectRequest,
   type SaveProjectResult,
   type SettingsSnapshot,
-  type SettingsUpdate
+  type SettingsUpdate,
+  type VbeRunRequest,
+  type VbeRunResult,
+  type VbeStatus
 } from '../shared/api'
 
 const api = {
@@ -51,6 +54,10 @@ const api = {
       modules: Array<{ name: string; kind: string; content: string; attributes: string[] }>
     ): Promise<{ directory: string; count: number } | null> =>
       ipcRenderer.invoke(IPC.moduleExportAll, modules)
+  },
+  vbe: {
+    status: (): Promise<VbeStatus> => ipcRenderer.invoke(IPC.vbeStatus),
+    run: (request: VbeRunRequest): Promise<VbeRunResult> => ipcRenderer.invoke(IPC.vbeRun, request)
   },
   settings: {
     get: (): Promise<SettingsSnapshot> => ipcRenderer.invoke(IPC.settingsGet),

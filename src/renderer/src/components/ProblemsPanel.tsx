@@ -1,16 +1,27 @@
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { useState } from 'react'
+import { AlertCircle, AlertTriangle, ChevronDown, ChevronUp, Info, Lightbulb } from 'lucide-react'
 import type { Diagnostic } from '../../../core/vba/analysis/diagnostics'
 import type { VbaProject } from '../../../core/vba/model'
 
 interface ProblemsPanelProps {
   project: VbaProject | null
   diagnostics: Map<string, Diagnostic[]>
+  status: string
+  runtimeLog: string[]
   collapsed: boolean
   onToggle: () => void
   onReveal: (moduleId: string, line: number, column: number) => void
 }
 
+const SEVERITY_ICON: Record<Diagnostic['severity'], React.JSX.Element> = {
+  error: <AlertCircle size={12} />,
+  warning: <AlertTriangle size={12} />,
+  info: <Info size={12} />,
+  hint: <Lightbulb size={12} />
+}
+
 export function ProblemsPanel(props: ProblemsPanelProps): React.JSX.Element {
+  const [tab, setTab] = useState<'output' | 'problems'>('output')
   const rows: Array<{ moduleId: string; moduleName: string; diagnostic: Diagnostic }> = []
   if (props.project) {
     for (const module of props.project.modules) {
@@ -34,34 +45,77 @@ export function ProblemsPanel(props: ProblemsPanelProps): React.JSX.Element {
     },
     { error: 0, warning: 0, info: 0, hint: 0 }
   )
+  const displayRows =
+    tab === 'problems'
+      ? rows.filter(
+          (row) => row.diagnostic.severity === 'error' || row.diagnostic.severity === 'warning'
+        )
+      : rows
 
   return (
-    <section className="panel" style={{ height: props.collapsed ? 32 : undefined }}>
-      <div className="panel-header">
-        <span>Problemas</span>
-        <span style={{ color: 'var(--danger)' }}>{counts.error} erros</span>
-        <span style={{ color: 'var(--warning)' }}>{counts.warning} avisos</span>
-        <span>{counts.info + counts.hint} sugestões</span>
+    <section className={`console ${props.collapsed ? 'collapsed' : ''}`}>
+      <div className="console-header">
+        <button
+          className={`console-tab ${tab === 'output' ? 'active' : ''}`}
+          onClick={() => setTab('output')}
+        >
+          Output <span className="console-count">{rows.length}</span>
+        </button>
+        <button
+          className={`console-tab ${tab === 'problems' ? 'active' : ''}`}
+          onClick={() => setTab('problems')}
+        >
+          Problems <span className="console-count">{counts.error + counts.warning}</span>
+        </button>
         <div className="spacer" />
         <button
-          className="icon-btn"
+          className="icon-btn console-action"
           onClick={props.onToggle}
-          title={props.collapsed ? 'Expandir' : 'Recolher'}
+          title={props.collapsed ? 'Expand console' : 'Collapse console'}
         >
           {props.collapsed ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
       </div>
       {!props.collapsed ? (
-        <div className="panel-body">
-          {rows.length === 0 ? (
-            <div className="note" style={{ padding: '10px' }}>
-              Sem problemas detectados pela análise estática local.
+        <div className="console-body">
+          {tab === 'output' ? (
+            <div className="console-line console-status">
+              <span className="console-source">[VBA]</span>
+              <Info size={12} className="console-info" />
+              <span className="console-message">
+                {props.project ? props.status : 'No VBA project loaded.'}
+              </span>
+              {props.project ? (
+                <span className="console-location">
+                  {props.project.modules.length} modules · code page {props.project.codePage}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {tab === 'output'
+            ? props.runtimeLog.map((line, index) => (
+                <div className="console-line console-muted" key={`${index}-${line}`}>
+                  <span className="console-source">[VBE]</span>
+                  <Info size={12} className="console-info" />
+                  <span className="console-message">{line}</span>
+                </div>
+              ))
+            : null}
+          {displayRows.length === 0 ? (
+            <div className="console-line console-muted">
+              <span className="console-source">[VBA]</span>
+              <Info size={12} className="console-info" />
+              <span className="console-message">
+                {props.project
+                  ? 'No problems detected by the local static analysis.'
+                  : 'Open a project to run the local analysis.'}
+              </span>
             </div>
           ) : (
-            rows.map((row, index) => (
+            displayRows.map((row, index) => (
               <button
                 key={`${row.moduleId}-${row.diagnostic.code}-${row.diagnostic.range.start.line}-${index}`}
-                className="problem"
+                className={`console-line console-problem ${row.diagnostic.severity}`}
                 onClick={() =>
                   props.onReveal(
                     row.moduleId,
@@ -71,12 +125,13 @@ export function ProblemsPanel(props: ProblemsPanelProps): React.JSX.Element {
                 }
                 title={row.diagnostic.detail ?? row.diagnostic.message}
               >
-                <span className={`sev ${row.diagnostic.severity}`}>
-                  {row.diagnostic.severity.toUpperCase()}
+                <span className="console-source">[{row.diagnostic.code}]</span>
+                <span className={`console-severity ${row.diagnostic.severity}`}>
+                  {SEVERITY_ICON[row.diagnostic.severity]}
                 </span>
-                <span className="msg">{row.diagnostic.message}</span>
-                <span className="where">
-                  {row.moduleName}:{row.diagnostic.range.start.line} [{row.diagnostic.code}]
+                <span className="console-message">{row.diagnostic.message}</span>
+                <span className="console-location">
+                  {row.moduleName}:{row.diagnostic.range.start.line}
                 </span>
               </button>
             ))

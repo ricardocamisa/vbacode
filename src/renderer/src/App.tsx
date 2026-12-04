@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { FolderOpen, Save, Download, X, DoorClosed, RotateCcw, History } from 'lucide-react'
-import { ActivityBar, Titlebar } from './components/Chrome'
+import { ActivityBar, Titlebar, type ShellView } from './components/Chrome'
 import { ProjectTree } from './components/ProjectTree'
 import { EditorArea } from './components/EditorArea'
 import { ProblemsPanel } from './components/ProblemsPanel'
-import { StatusBar } from './components/StatusBar'
 import { AiPanel } from './components/AiPanel'
 import { SettingsDialog } from './components/SettingsDialog'
 import { QuickOpen } from './components/QuickOpen'
+import { RunDialog } from './components/RunDialog'
 import { RibbonDesigner } from './components/RibbonDesigner'
 import { LibraryPanel } from './components/LibraryPanel'
 import { ProjectProvider, useProject, useProjectState } from './hooks/useProject'
@@ -184,11 +184,12 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
 function Shell(): React.JSX.Element {
   const settings = useSettings()
   const project = useProject()
-  const [view, setView] = useState<'files' | 'library' | 'problems' | 'ai' | 'ribbon'>('files')
+  const [view, setView] = useState<ShellView>('files')
   const [aiOpen, setAiOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
+  const [runOpen, setRunOpen] = useState(false)
   const [problemsCollapsed, setProblemsCollapsed] = useState(false)
   const [cursor, setCursor] = useState({ line: 1, column: 1 })
 
@@ -201,6 +202,10 @@ function Shell(): React.JSX.Element {
     (count, list) =>
       count +
       list.filter((item) => item.severity === 'error' || item.severity === 'warning').length,
+    0
+  )
+  const blockingErrors = Array.from(project.diagnostics.values()).reduce(
+    (count, list) => count + list.filter((item) => item.severity === 'error').length,
     0
   )
 
@@ -239,6 +244,11 @@ function Shell(): React.JSX.Element {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'F5' && project.project) {
+        event.preventDefault()
+        setRunOpen(true)
+        return
+      }
       const ctrl = event.ctrlKey || event.metaKey
       if (!ctrl) return
       if (event.key.toLowerCase() === 'o') {
@@ -263,8 +273,16 @@ function Shell(): React.JSX.Element {
   }, [project])
 
   useEffect(() => {
+    const onCommand = (event: Event): void => {
+      if ((event as CustomEvent<string>).detail === 'format') project.formatActive()
+    }
+    window.addEventListener('vbacode:editor-command', onCommand)
+    return () => window.removeEventListener('vbacode:editor-command', onCommand)
+  }, [project])
+
+  useEffect(() => {
     if (!settings.snapshot) return
-    document.title = `${project.fileName ?? 'VBA Code'} — VBA Code`
+    document.title = `${project.fileName ?? 'vbacode'} — VBACODE`
   }, [settings.snapshot, project.fileName])
 
   if (!settings.snapshot) {
@@ -276,23 +294,19 @@ function Shell(): React.JSX.Element {
     )
   }
 
-  const currentProvider = settings.snapshot.providers.find(
-    (provider) => provider.id === settings.snapshot?.settings.ai.provider
-  )
-
   return (
     <div className="app">
       <Titlebar
         fileName={project.fileName}
         dirtyCount={project.pendingChanges}
         aiOpen={aiOpen}
-        theme={settings.snapshot.settings.theme}
         onOpen={() => void project.open()}
         onSave={() => void project.save()}
-        onToggleAi={() => {
-          setAiOpen((current) => !current)
-          setView('ai')
-        }}
+        onSaveAs={() => void project.save(true)}
+        onExportAll={() => void project.exportAll()}
+        onExportAddin={() => void project.exportAddin()}
+        onCloseProject={() => void project.closeProject()}
+        onToggleAi={() => setAiOpen((current) => !current)}
         onOpenSettings={() => setSettingsOpen(true)}
         onToggleTheme={() => {
           const current = settings.snapshot?.settings.theme
@@ -305,28 +319,35 @@ function Shell(): React.JSX.Element {
           void settings.update({ theme: resolved === 'light' ? 'dark' : 'light' })
         }}
         onManageProject={() => setManageOpen(true)}
+        onShowView={setView}
+        onToggleConsole={() => setProblemsCollapsed((current) => !current)}
+        onQuickOpen={() => {
+          if (project.project) setQuickOpen(true)
+        }}
+        onRunMacro={() => {
+          if (project.project) setRunOpen(true)
+        }}
       />
 
       <div className="workspace">
         <ActivityBar
           view={view}
           problemCount={problemCount}
-          aiEnabled={Boolean(currentProvider?.hasKey)}
-          onSelect={(next) => {
-            setView(next)
-            if (next === 'ai') setAiOpen(true)
-            if (next === 'problems') {
-              setView('files')
-              setProblemsCollapsed(false)
-            }
+          onSelect={setView}
+          onSearch={() => {
+            if (project.project) setQuickOpen(true)
           }}
+          onManageProject={() => setManageOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
 
         {view === 'files' ? (
           <ProjectTree
             project={project.project}
+            fileName={project.fileName}
             activeId={project.activeId}
             dirty={project.dirty}
+            onOpen={() => void project.open()}
             onSelect={project.setActive}
             onCreate={project.createNewModule}
             onImport={() => void project.importModules()}
@@ -376,7 +397,7 @@ function Shell(): React.JSX.Element {
                 onChange={project.updateContent}
                 onCursor={(line, column) => setCursor({ line, column })}
                 onOpenProject={() => void project.open()}
-                onImport={() => void project.importModules()}
+                onCreate={project.createNewModule}
                 onQuickOpen={() => {
                   if (project.project) setQuickOpen(true)
                 }}
@@ -384,6 +405,8 @@ function Shell(): React.JSX.Element {
               <ProblemsPanel
                 project={project.project}
                 diagnostics={project.diagnostics}
+                status={project.status}
+                runtimeLog={project.runtimeLog}
                 collapsed={problemsCollapsed}
                 onToggle={() => setProblemsCollapsed((current) => !current)}
                 onReveal={project.revealDiagnostic}
@@ -397,25 +420,10 @@ function Shell(): React.JSX.Element {
             snapshot={settings.snapshot}
             module={activeModule}
             diagnostics={activeDiagnostics}
-            onClose={() => setAiOpen(false)}
             onOpenSettings={() => setSettingsOpen(true)}
           />
         ) : null}
       </div>
-
-      <StatusBar
-        project={project.project}
-        activeName={activeModule?.name}
-        activeKind={activeModule?.kind}
-        path={project.path}
-        cursor={cursor}
-        dirtyCount={project.pendingChanges}
-        diagnostics={project.diagnostics}
-        analysisMs={project.analysisMs}
-        saveMs={project.saveMs}
-        readMs={project.readMs}
-        status={project.status}
-      />
 
       {project.notification ? (
         <button
@@ -444,6 +452,15 @@ function Shell(): React.JSX.Element {
           project={project.project}
           onSelect={project.setActive}
           onClose={() => setQuickOpen(false)}
+        />
+      ) : null}
+      {runOpen && project.project ? (
+        <RunDialog
+          project={project.project}
+          blockingErrors={blockingErrors}
+          onSave={() => project.save()}
+          onLog={project.appendRuntimeLog}
+          onClose={() => setRunOpen(false)}
         />
       ) : null}
     </div>

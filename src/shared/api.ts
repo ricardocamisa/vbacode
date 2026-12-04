@@ -80,6 +80,30 @@ export interface ExportModuleRequest {
   text: string
 }
 
+export type VbeMode = 'probe' | 'compile' | 'run'
+
+export interface VbeStatus {
+  available: boolean
+  platform: string
+  excelVersion?: string
+  message: string
+}
+
+export interface VbeRunRequest {
+  mode: 'compile' | 'run'
+  /** Module.Macro, or just Macro for a unique project-level name. */
+  macro?: string
+}
+
+export interface VbeRunResult {
+  ok: boolean
+  mode: 'compile' | 'run'
+  code: string
+  message: string
+  components?: number
+  durationMs: number
+}
+
 export type AiProviderId = 'openai' | 'gemini' | 'anthropic' | 'custom'
 
 export interface AiProviderInfo {
@@ -178,6 +202,8 @@ export const IPC = {
   modulesImport: 'modules:import',
   moduleExport: 'modules:export',
   moduleExportAll: 'modules:export-all',
+  vbeStatus: 'vbe:status',
+  vbeRun: 'vbe:run',
   settingsGet: 'settings:get',
   settingsUpdate: 'settings:update',
   settingsSetKey: 'settings:set-key',

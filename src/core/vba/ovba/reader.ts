@@ -7,6 +7,7 @@ import {
   moduleId,
   type ModuleKind,
   type VbaDocumentInfo,
+  type VbaFormInfo,
   type VbaModule,
   type VbaProject,
   type VbaReference
@@ -136,6 +137,50 @@ function findStream(streams: CfbStream[], wanted: string): CfbStream | undefined
     streams.find((stream) => stream.name.toLowerCase() === target) ??
     streams.find((stream) => stream.path.toLowerCase().endsWith(`/vba/${target}`))
   )
+}
+
+function normalizedCfbPath(path: string): string {
+  return path
+    .split('/')
+    .map((segment) =>
+      segment.length > 0 && (segment.charCodeAt(0) === 0x01 || segment.charCodeAt(0) === 0x03)
+        ? segment.slice(1)
+        : segment
+    )
+    .join('/')
+    .toLowerCase()
+}
+
+function formStream(
+  streams: CfbStream[],
+  storagePath: string,
+  streamName: string
+): CfbStream | undefined {
+  const target = normalizedCfbPath(`${storagePath}/${streamName}`)
+  return streams.find((stream) => normalizedCfbPath(stream.path) === target)
+}
+
+function readFormInfo(
+  streams: CfbStream[],
+  name: string,
+  codePage: number
+): VbaFormInfo | undefined {
+  const storagePath = `Root Entry/${name}`
+  const frame = formStream(streams, storagePath, 'VBFrame')
+  const binary = formStream(streams, storagePath, 'f')
+  if (!frame && !binary) return undefined
+
+  const text = frame ? decodeText(frame.content, codePage) : ''
+  const caption = /^\s*Caption\s*=\s*"((?:""|[^"])*)"/im.exec(text)?.[1]?.replace(/""/g, '"')
+  const width = Number(/^\s*ClientWidth\s*=\s*(\d+)/im.exec(text)?.[1] ?? 0)
+  const height = Number(/^\s*ClientHeight\s*=\s*(\d+)/im.exec(text)?.[1] ?? 0)
+  return {
+    caption,
+    width: Number.isFinite(width) ? width : 0,
+    height: Number.isFinite(height) ? height : 0,
+    storagePath,
+    hasBinaryDesigner: Boolean(binary)
+  }
 }
 
 export function splitModuleSource(raw: string): { attributes: string[]; content: string } {
@@ -320,6 +365,7 @@ export async function readVbaProject(rawFile: Uint8Array, fileName: string): Pro
   let workbookBytes: Uint8Array | undefined
   let ribbon: VbaModule | undefined
   const warnings: string[] = []
+  const signatures: string[] = []
 
   if (kind === 'zip') {
     let zip: JSZip
@@ -342,6 +388,11 @@ export async function readVbaProject(rawFile: Uint8Array, fileName: string): Pro
     vbaContainer = await zip.file(entryName)!.async('uint8array')
     if (vbaContainer.length > MAX_CONTAINER_BYTES) {
       throw new ProjectReadError('The VBA container exceeds the supported size limit.')
+    }
+    for (const path of Object.keys(zip.files)) {
+      if (/vbaProjectSignature\.bin$/i.test(path) || /_xmlsignatures\/.*\.sigs$/i.test(path)) {
+        signatures.push(path)
+      }
     }
     sheets = await readWorkbookSheetMap(zip)
 
@@ -470,6 +521,19 @@ export async function readVbaProject(rawFile: Uint8Array, fileName: string): Pro
         : kind === 'form'
           ? record.docString || undefined
           : undefined
+    const form =
+      kind === 'form'
+        ? readFormInfo(streams, record.streamName || record.name, codePage)
+        : undefined
+    if (kind === 'form' && !form) {
+      warnings.push(
+        `Formulário ${record.name}: o designer (VBFrame/f) não foi encontrado; o código continua editável.`
+      )
+    } else if (form && !form.hasBinaryDesigner) {
+      warnings.push(
+        `Formulário ${record.name}: o stream binário de controlos (f) não existe; o designer pode estar incompleto.`
+      )
+    }
 
     modules.push({
       id: moduleId(kind, name),
@@ -483,6 +547,7 @@ export async function readVbaProject(rawFile: Uint8Array, fileName: string): Pro
       textOffset: record.textOffset >= 0 ? record.textOffset : locateContainer(stream.content, -1),
       codePage,
       docString: record.docString,
+      form,
       readOnly: record.readOnly
     })
   }
@@ -509,6 +574,7 @@ export async function readVbaProject(rawFile: Uint8Array, fileName: string): Pro
     const name = attributeValue(attributes, 'VB_Name') || stream.name
     if (modules.some((item) => item.name.toLowerCase() === name.toLowerCase())) continue
     const kind = inferKind(name, attributes, projectInfo.kinds.get(name))
+    const form = kind === 'form' ? readFormInfo(streams, stream.name, codePage) : undefined
     modules.push({
       id: moduleId(kind, name),
       name,
@@ -518,7 +584,8 @@ export async function readVbaProject(rawFile: Uint8Array, fileName: string): Pro
       attributes,
       sourceStreamPath: stream.path,
       textOffset: locateContainer(stream.content, -1),
-      codePage
+      codePage,
+      form
     })
     warnings.push(`Module ${name} was recovered by scanning the storage (not in the index).`)
   }
@@ -555,6 +622,7 @@ export async function readVbaProject(rawFile: Uint8Array, fileName: string): Pro
     references: projectInfo.references,
     documents,
     ribbon,
+    signatures,
     warnings
   }
 

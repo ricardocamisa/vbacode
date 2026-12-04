@@ -10,7 +10,10 @@ import {
   SaveProjectRequest,
   SaveProjectResult,
   SettingsSnapshot,
-  SettingsUpdate
+  SettingsUpdate,
+  VbeRunRequest,
+  VbeRunResult,
+  VbeStatus
 } from '../shared/api'
 
 interface WindowControlsApi {
@@ -40,6 +43,10 @@ interface RendererApi {
     exportAll: (
       modules: Array<{ name: string; kind: string; content: string; attributes: string[] }>
     ) => Promise<{ directory: string; count: number } | null>
+  }
+  vbe: {
+    status: () => Promise<VbeStatus>
+    run: (request: VbeRunRequest) => Promise<VbeRunResult>
   }
   settings: {
     get: () => Promise<SettingsSnapshot>

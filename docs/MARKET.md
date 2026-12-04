@@ -40,18 +40,20 @@ de exportação.
 
 ## 3. Matriz honesta
 
-| Dimensão | Ribdim | vbacode | Leitura |
-| --- | --- | --- | --- |
-| Designer Ribbon | Maduro, com menus e mais controlos | Separadores, grupos, botões, toggle, editBox, drag-and-drop | Ribdim lidera |
-| Callbacks automáticos | Sim | Sim, só para callbacks em falta | Paridade parcial |
-| Exportação `.xlam` | Sim | Sim, conversão de pacote `.xlsm` validada no Excel | Paridade |
-| Snippets/templates | Sim, com bibliotecas | 12 entradas offline | Paridade inicial |
-| IA integrada | Assistente no editor | BYOK opcional, sem dependência | Modelos diferentes |
-| Editores externos | Cursor/VS Code/Windsurf | Não | Lacuna |
-| Integridade do ficheiro | Não documentada publicamente | Escrita atómica, verificação, backups | Diferencial do vbacode |
-| Análise de projecto | IntelliSense e assistência | Analyzer próprio, multi-módulo | Diferencial discreto |
-| Offline / privacidade | Aplicação nativa; IA Pro | Núcleo 100% offline; IA opcional | Diferencial |
-| Preço | Free limitado + Pro | Core gratuito; Pro por definir | Oportunidade |
+| Dimensão                  | Ribdim                             | vbacode                                                                      | Leitura                |
+| ------------------------- | ---------------------------------- | ---------------------------------------------------------------------------- | ---------------------- |
+| Designer Ribbon           | Maduro, com menus e mais controlos | Separadores, grupos, botões, toggle, editBox, drag-and-drop                  | Ribdim lidera          |
+| Formulários `.frm`/`.frx` | Designer visual                    | Metadados lidos; designer binário preservado byte a byte, ainda não editável | Lacuna do vbacode      |
+| Execução/compilação VBE   | Não documentada publicamente       | Compilação e `Application.Run` reais no Excel, com timeout                   | Diferencial do vbacode |
+| Callbacks automáticos     | Sim                                | Sim, só para callbacks em falta                                              | Paridade parcial       |
+| Exportação `.xlam`        | Sim                                | Sim, conversão de pacote `.xlsm` validada no Excel                           | Paridade               |
+| Snippets/templates        | Sim, com bibliotecas               | 12 entradas offline                                                          | Paridade inicial       |
+| IA integrada              | Assistente no editor               | BYOK opcional, sem dependência                                               | Modelos diferentes     |
+| Editores externos         | Cursor/VS Code/Windsurf            | Não                                                                          | Lacuna                 |
+| Integridade do ficheiro   | Não documentada publicamente       | Escrita atómica, verificação, backups                                        | Diferencial do vbacode |
+| Análise de projecto       | IntelliSense e assistência         | Analyzer próprio, multi-módulo                                               | Diferencial discreto   |
+| Offline / privacidade     | Aplicação nativa; IA Pro           | Núcleo 100% offline; IA opcional                                             | Diferencial            |
+| Preço                     | Free limitado + Pro                | Core gratuito; Pro por definir                                               | Oportunidade           |
 
 A tabela é deliberadamente conservadora: o que não foi testado não é
 apresentado como vantagem.
@@ -177,7 +179,8 @@ O que o Ribdim teria de copiar para igualar o `vbacode`:
 2. verificação pós-escrita e backups com restauro validado;
 3. análise multi-módulo local;
 4. política de Ribbon externo preservado;
-5. núcleo offline sem quota de servidor.
+5. compilação/execução VBE com isolamento por processo e timeout;
+6. núcleo offline sem quota de servidor.
 
 Uma cópia de features é rápida; uma mudança de arquitectura de confiança é
 lenta. É aí que o `vbacode` deve investir.

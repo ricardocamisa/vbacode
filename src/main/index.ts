@@ -16,7 +16,8 @@ import {
   type AiChatRequest,
   type ExportModuleRequest,
   type SaveProjectRequest,
-  type SettingsUpdate
+  type SettingsUpdate,
+  type VbeRunRequest
 } from '../shared/api'
 import {
   closeProject,
@@ -31,6 +32,7 @@ import {
   saveProject
 } from './services/projects'
 import { cancel, clearCache, streamChat } from './services/ai'
+import { vbeRun, vbeStatus } from './services/vbe'
 import { currentProjectInfo } from './services/projects'
 import { recentProjects, setApiKey, snapshot, updateSettings } from './services/settings'
 
@@ -246,6 +248,23 @@ function registerAppIpc(): void {
       }
     }
     return exportAllModules(modules as Parameters<typeof exportAllModules>[0])
+  })
+  ipcMain.handle(IPC.vbeStatus, (event) => {
+    assertTrustedSender(event)
+    return vbeStatus()
+  })
+  ipcMain.handle(IPC.vbeRun, (event, request: VbeRunRequest) => {
+    assertTrustedSender(event)
+    if (!request || (request.mode !== 'compile' && request.mode !== 'run')) {
+      throw new Error('Pedido VBE inválido.')
+    }
+    if (
+      request.mode === 'run' &&
+      (typeof request.macro !== 'string' || request.macro.length > 64)
+    ) {
+      throw new Error('Macro inválida.')
+    }
+    return vbeRun(request)
   })
 
   ipcMain.handle(IPC.settingsGet, (event) => {

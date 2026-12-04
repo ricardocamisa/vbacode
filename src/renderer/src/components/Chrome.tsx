@@ -1,150 +1,292 @@
 import { useEffect, useState } from 'react'
 import {
-  AlertCircle,
-  BookOpen,
-  Braces,
-  FolderOpen,
-  LayoutPanelLeft,
+  Files,
+  GitBranch,
+  LayoutGrid,
   Minus,
-  Moon,
-  Save,
+  PanelRight,
+  Search,
   Settings,
-  Sparkles,
+  SlidersHorizontal,
   Square,
-  Sun,
-  X,
-  Files
+  X
 } from 'lucide-react'
+
+export type ShellView = 'files' | 'library' | 'ribbon'
+
+interface MenuAction {
+  label: string
+  shortcut?: string
+  disabled?: boolean
+  run?: () => void
+}
 
 interface TitlebarProps {
   fileName: string | null
   dirtyCount: number
   aiOpen: boolean
-  theme: 'dark' | 'light' | 'system'
   onOpen: () => void
   onSave: () => void
+  onSaveAs: () => void
+  onExportAll: () => void
+  onExportAddin: () => void
+  onCloseProject: () => void
   onToggleAi: () => void
   onOpenSettings: () => void
   onToggleTheme: () => void
   onManageProject: () => void
+  onShowView: (view: ShellView) => void
+  onToggleConsole: () => void
+  onQuickOpen: () => void
+  onRunMacro: () => void
+}
+
+type MenuName = 'file' | 'edit' | 'selection' | 'view'
+
+function sendEditorCommand(command: string): void {
+  window.dispatchEvent(new CustomEvent('vbacode:editor-command', { detail: command }))
+}
+
+function MenuButton({
+  label,
+  name,
+  open,
+  items,
+  onOpen,
+  onClose
+}: {
+  label: string
+  name: MenuName
+  open: MenuName | null
+  items: MenuAction[]
+  onOpen: (name: MenuName) => void
+  onClose: () => void
+}): React.JSX.Element {
+  const active = open === name
+  return (
+    <div className="menu-root">
+      <button
+        className={`menu-trigger ${active ? 'active' : ''}`}
+        onClick={(event) => {
+          event.stopPropagation()
+          if (active) onClose()
+          else onOpen(name)
+        }}
+        onMouseEnter={() => {
+          if (open && open !== name) onOpen(name)
+        }}
+      >
+        {label}
+      </button>
+      {active ? (
+        <div className="menu-popover" onClick={(event) => event.stopPropagation()}>
+          {items.map((item, index) =>
+            item.label === '-' ? (
+              <div className="menu-separator" key={`separator-${index}`} />
+            ) : (
+              <button
+                key={item.label}
+                className={`menu-entry ${item.disabled ? 'disabled' : ''}`}
+                disabled={item.disabled}
+                onClick={() => {
+                  onClose()
+                  item.run?.()
+                }}
+              >
+                <span>{item.label}</span>
+                {item.shortcut ? <kbd>{item.shortcut}</kbd> : null}
+              </button>
+            )
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
 }
 
 export function Titlebar(props: TitlebarProps): React.JSX.Element {
   const [maximized, setMaximized] = useState(false)
+  const [openMenu, setOpenMenu] = useState<MenuName | null>(null)
 
   useEffect(() => window.api.window.subscribeWindowState(setMaximized), [])
 
+  useEffect(() => {
+    if (!openMenu) return
+    const close = (): void => setOpenMenu(null)
+    window.addEventListener('click', close)
+    return () => window.removeEventListener('click', close)
+  }, [openMenu])
+
+  const fileItems: MenuAction[] = [
+    { label: 'Open Project…', shortcut: 'Ctrl+O', run: props.onOpen },
+    { label: 'Save', shortcut: 'Ctrl+S', run: props.onSave, disabled: props.dirtyCount === 0 },
+    { label: 'Save As…', shortcut: 'Ctrl+Shift+S', run: props.onSaveAs },
+    { label: '-' },
+    { label: 'Export Modules…', run: props.onExportAll, disabled: !props.fileName },
+    { label: 'Export .xlam', run: props.onExportAddin, disabled: !props.fileName },
+    { label: 'Project Manager…', run: props.onManageProject },
+    { label: '-' },
+    {
+      label: 'Close Project',
+      run: props.onCloseProject,
+      disabled: !props.fileName
+    },
+    { label: 'Exit', shortcut: 'Alt+F4', run: () => void window.api.window.close() }
+  ]
+
+  const editItems: MenuAction[] = [
+    { label: 'Undo', shortcut: 'Ctrl+Z', run: () => sendEditorCommand('undo') },
+    { label: 'Redo', shortcut: 'Ctrl+Y', run: () => sendEditorCommand('redo') },
+    { label: '-' },
+    { label: 'Find Module…', shortcut: 'Ctrl+P', run: props.onQuickOpen },
+    { label: 'Format Document', shortcut: 'Shift+Alt+F', run: () => sendEditorCommand('format') }
+  ]
+
+  const selectionItems: MenuAction[] = [
+    { label: 'Select All', shortcut: 'Ctrl+A', run: () => sendEditorCommand('selectAll') },
+    { label: 'Find Module…', shortcut: 'Ctrl+P', run: props.onQuickOpen },
+    { label: '-' },
+    { label: 'Go to Project Manager…', run: props.onManageProject }
+  ]
+
+  const viewItems: MenuAction[] = [
+    { label: 'Explorer', run: () => props.onShowView('files') },
+    { label: 'Library', run: () => props.onShowView('library') },
+    { label: 'Ribbon Designer', run: () => props.onShowView('ribbon') },
+    { label: '-' },
+    { label: props.aiOpen ? 'Hide AI Assistant' : 'Show AI Assistant', run: props.onToggleAi },
+    { label: 'Toggle Console', run: props.onToggleConsole },
+    { label: '-' },
+    {
+      label: 'Run / Compile…',
+      shortcut: 'F5',
+      run: props.onRunMacro,
+      disabled: !props.fileName
+    },
+    { label: '-' },
+    { label: 'Toggle Theme', run: props.onToggleTheme },
+    { label: 'Preferences…', run: props.onOpenSettings }
+  ]
+
   return (
     <header className="titlebar">
-      <div className="brand">
-        <span className="brand-mark">VB</span>
-        <span>VBA Code</span>
+      <div className="titlebar-menu">
+        <MenuButton
+          label="File"
+          name="file"
+          open={openMenu}
+          items={fileItems}
+          onOpen={setOpenMenu}
+          onClose={() => setOpenMenu(null)}
+        />
+        <MenuButton
+          label="Edit"
+          name="edit"
+          open={openMenu}
+          items={editItems}
+          onOpen={setOpenMenu}
+          onClose={() => setOpenMenu(null)}
+        />
+        <MenuButton
+          label="Selection"
+          name="selection"
+          open={openMenu}
+          items={selectionItems}
+          onOpen={setOpenMenu}
+          onClose={() => setOpenMenu(null)}
+        />
+        <MenuButton
+          label="View"
+          name="view"
+          open={openMenu}
+          items={viewItems}
+          onOpen={setOpenMenu}
+          onClose={() => setOpenMenu(null)}
+        />
       </div>
-      {props.fileName ? (
-        <div className="file-name" title={props.fileName}>
-          {props.fileName}
-          {props.dirtyCount > 0 ? ` • ${props.dirtyCount} por guardar` : ''}
-        </div>
-      ) : null}
-      <div className="spacer" />
-      <div className="actions">
-        <button className="icon-btn" title="Abrir projecto (Ctrl+O)" onClick={props.onOpen}>
-          <FolderOpen size={15} />
+
+      <div className="wordmark" aria-label="VBACODE">
+        VBACODE
+      </div>
+
+      <div className="titlebar-actions">
+        {props.dirtyCount > 0 ? (
+          <span className="dirty-indicator">{props.dirtyCount} unsaved</span>
+        ) : null}
+        <button className="icon-btn" title="Preferences" onClick={props.onOpenSettings}>
+          <SlidersHorizontal size={15} />
         </button>
         <button
-          className="icon-btn"
-          title="Guardar (Ctrl+S)"
-          onClick={props.onSave}
-          disabled={props.dirtyCount === 0}
-        >
-          <Save size={15} />
-        </button>
-        <button className="icon-btn" title="Gerir projecto" onClick={props.onManageProject}>
-          <Files size={15} />
-        </button>
-        <button className="icon-btn" title="Alternar tema" onClick={props.onToggleTheme}>
-          {props.theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-        </button>
-        <button
-          className={`icon-btn ${props.aiOpen ? 'active' : ''}`}
-          title="Assistente VBA (IA)"
+          className={`panel-toggle ${props.aiOpen ? 'active' : ''}`}
+          title={props.aiOpen ? 'Hide AI Assistant' : 'Show AI Assistant'}
           onClick={props.onToggleAi}
         >
-          <Sparkles size={15} />
+          <PanelRight size={17} />
         </button>
-        <button className="icon-btn" title="Preferências" onClick={props.onOpenSettings}>
-          <Settings size={15} />
-        </button>
-      </div>
-      <div className="window-controls">
-        <button title="Minimizar" onClick={() => void window.api.window.minimize()}>
-          <Minus size={14} />
-        </button>
-        <button
-          title={maximized ? 'Restaurar' : 'Maximizar'}
-          onClick={() => void window.api.window.toggleMaximize()}
-        >
-          {maximized ? <Square size={12} /> : <Square size={13} />}
-        </button>
-        <button className="close" title="Fechar" onClick={() => void window.api.window.close()}>
-          <X size={15} />
-        </button>
+        <div className="window-controls">
+          <button title="Minimize" onClick={() => void window.api.window.minimize()}>
+            <Minus size={14} />
+          </button>
+          <button
+            title={maximized ? 'Restore' : 'Maximize'}
+            onClick={() => void window.api.window.toggleMaximize()}
+          >
+            <Square size={maximized ? 11 : 12} />
+          </button>
+          <button className="close" title="Close" onClick={() => void window.api.window.close()}>
+            <X size={15} />
+          </button>
+        </div>
       </div>
     </header>
   )
 }
 
 interface ActivityBarProps {
-  view: 'files' | 'library' | 'ribbon' | 'problems' | 'ai'
+  view: ShellView
   problemCount: number
-  aiEnabled: boolean
-  onSelect: (view: 'files' | 'library' | 'ribbon' | 'problems' | 'ai') => void
+  onSelect: (view: ShellView) => void
+  onSearch: () => void
+  onManageProject: () => void
+  onOpenSettings: () => void
 }
 
 export function ActivityBar(props: ActivityBarProps): React.JSX.Element {
   return (
     <aside className="activitybar">
       <button
-        className={`icon-btn ${props.view === 'files' ? 'active' : ''}`}
-        title="Explorador de módulos"
+        className={`activity-item ${props.view === 'files' ? 'active' : ''}`}
+        title="Explorer"
         onClick={() => props.onSelect('files')}
       >
-        <LayoutPanelLeft size={17} />
+        <Files size={19} />
+      </button>
+      <button className="activity-item" title="Find module" onClick={props.onSearch}>
+        <Search size={19} />
       </button>
       <button
-        className={`icon-btn ${props.view === 'library' ? 'active' : ''}`}
-        title="Biblioteca de snippets e templates"
+        className="activity-item"
+        title="Project and versions"
+        onClick={props.onManageProject}
+      >
+        <GitBranch size={19} />
+        {props.problemCount > 0 ? (
+          <span className="activity-badge" title={`${props.problemCount} problems`}>
+            {props.problemCount > 99 ? '99+' : props.problemCount}
+          </span>
+        ) : null}
+      </button>
+      <button
+        className={`activity-item ${props.view === 'library' ? 'active' : ''}`}
+        title="Library"
         onClick={() => props.onSelect('library')}
       >
-        <BookOpen size={17} />
-      </button>
-      <button
-        className={`icon-btn ${props.view === 'ribbon' ? 'active' : ''}`}
-        title="Designer RibbonX"
-        onClick={() => props.onSelect('ribbon')}
-      >
-        <Braces size={17} />
-      </button>
-      <div className="icon-wrap">
-        <button
-          className={`icon-btn ${props.view === 'problems' ? 'active' : ''}`}
-          title="Problemas"
-          onClick={() => props.onSelect('problems')}
-        >
-          <AlertCircle size={17} />
-        </button>
-        {props.problemCount > 0 ? (
-          <span className="badge">{props.problemCount > 99 ? '99+' : props.problemCount}</span>
-        ) : null}
-      </div>
-      <button
-        className={`icon-btn ${props.view === 'ai' ? 'active' : ''}`}
-        title={props.aiEnabled ? 'Assistente IA' : 'Assistente IA (requer configuração)'}
-        onClick={() => props.onSelect('ai')}
-      >
-        <Sparkles size={17} />
+        <LayoutGrid size={19} />
       </button>
       <div className="spacer" />
+      <button className="activity-item bottom" title="Preferences" onClick={props.onOpenSettings}>
+        <Settings size={19} />
+      </button>
     </aside>
   )
 }

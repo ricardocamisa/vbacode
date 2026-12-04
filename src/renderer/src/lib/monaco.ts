@@ -118,34 +118,34 @@ monaco.editor.defineTheme('vba-dark', {
   base: 'vs-dark',
   inherit: true,
   rules: [
-    { token: 'comment', foreground: '6f8f7f', fontStyle: 'italic' },
-    { token: 'keyword', foreground: '3fd39a' },
-    { token: 'type', foreground: '8fd9bb' },
-    { token: 'predefined', foreground: '6fb6f2' },
-    { token: 'string', foreground: 'd9c58c' },
-    { token: 'number', foreground: 'c3a6f7' },
-    { token: 'number.hex', foreground: 'c3a6f7' },
-    { token: 'number.date', foreground: 'c3a6f7' },
-    { token: 'operator', foreground: '9fb3aa' },
-    { token: 'identifier', foreground: 'e7efe9' }
+    { token: 'comment', foreground: '6A9955' },
+    { token: 'keyword', foreground: '569CD6' },
+    { token: 'type', foreground: '4EC9B0' },
+    { token: 'predefined', foreground: 'DCDCAA' },
+    { token: 'string', foreground: 'CE9178' },
+    { token: 'number', foreground: 'B5CEA8' },
+    { token: 'number.hex', foreground: 'B5CEA8' },
+    { token: 'number.date', foreground: 'B5CEA8' },
+    { token: 'operator', foreground: 'D4D4D4' },
+    { token: 'identifier', foreground: 'D4D4D4' }
   ],
   colors: {
-    'editor.background': '#0a0e0c',
-    'editor.foreground': '#e7efe9',
-    'editorLineNumber.foreground': '#42524a',
-    'editorLineNumber.activeForeground': '#34c78d',
-    'editor.selectionBackground': '#1f6b4f66',
-    'editor.inactiveSelectionBackground': '#1f6b4f33',
-    'editorCursor.foreground': '#34c78d',
-    'editor.lineHighlightBackground': '#111815',
-    'editorIndentGuide.background1': '#1c2821',
-    'editorIndentGuide.activeBackground1': '#2d4a3c',
-    'editorWidget.background': '#101613',
-    'editorWidget.border': '#26352d',
-    'editorSuggestWidget.selectedBackground': '#1b3327',
-    'editorBracketMatch.background': '#1f6b4f33',
-    'editorBracketMatch.border': '#34c78d',
-    'minimap.background': '#0a0e0c'
+    'editor.background': '#1E1E1E',
+    'editor.foreground': '#D4D4D4',
+    'editorLineNumber.foreground': '#858585',
+    'editorLineNumber.activeForeground': '#C6C6C6',
+    'editor.selectionBackground': '#264F78',
+    'editor.inactiveSelectionBackground': '#3A3D41',
+    'editorCursor.foreground': '#AEAFAD',
+    'editor.lineHighlightBackground': '#232323',
+    'editorIndentGuide.background1': '#404040',
+    'editorIndentGuide.activeBackground1': '#707070',
+    'editorWidget.background': '#252526',
+    'editorWidget.border': '#454545',
+    'editorSuggestWidget.selectedBackground': '#04395E',
+    'editorBracketMatch.background': '#0064001A',
+    'editorBracketMatch.border': '#888888',
+    'minimap.background': '#1E1E1E'
   }
 })
 
@@ -153,19 +153,21 @@ monaco.editor.defineTheme('vba-light', {
   base: 'vs',
   inherit: true,
   rules: [
-    { token: 'comment', foreground: '5f7a6c', fontStyle: 'italic' },
-    { token: 'keyword', foreground: '0f7453', fontStyle: 'bold' },
-    { token: 'type', foreground: '14654c' },
-    { token: 'predefined', foreground: '1f5e9e' },
-    { token: 'string', foreground: '8a6d1f' },
-    { token: 'number', foreground: '6b3fa0' }
+    { token: 'comment', foreground: '008000' },
+    { token: 'keyword', foreground: '0000FF' },
+    { token: 'type', foreground: '267F99' },
+    { token: 'predefined', foreground: '795E26' },
+    { token: 'string', foreground: 'A31515' },
+    { token: 'number', foreground: '098658' }
   ],
   colors: {
-    'editor.background': '#f7faf8',
-    'editor.foreground': '#16211b',
-    'editorLineNumber.foreground': '#9bac9f',
-    'editorLineNumber.activeForeground': '#128a63',
-    'editor.lineHighlightBackground': '#eef4f0'
+    'editor.background': '#FFFFFF',
+    'editor.foreground': '#3B3B3B',
+    'editorLineNumber.foreground': '#237893',
+    'editorLineNumber.activeForeground': '#0B216F',
+    'editor.lineHighlightBackground': '#F3F3F3',
+    'editor.selectionBackground': '#ADD6FF',
+    'editorCursor.foreground': '#000000'
   }
 })
 

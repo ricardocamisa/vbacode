@@ -30,8 +30,17 @@ O projecto nasceu de um editor visual e foi reconstruído em torno de um motor p
 - Escrita que preserva o resto do ficheiro: apenas o `vbaProject.bin` é re-empacotado e só os módulos alterados são reescritos.
 - Criação, renomeação e **eliminação** de módulos, com actualização do `dir`, do `PROJECT`, do `PROJECTwm` e remoção do stream OLE. Formulários eliminados removem também o designer; a operação é recusada para módulos `document`/`ribbon`.
 - Importação/exportação de `.bas`, `.cls` e `.frm` (o `.frm` importa o código; o designer binário `.frx` não é reconstruído e o utilizador é avisado).
+- Formulários: o designer binário (`VBFrame`, `f`, `o` e streams de controlos) é lido como metadados (título e dimensões) e **nunca é reescrito** ao editar código. A gravação compara todos os streams do designer com o original e cancela a operação se um único byte mudar.
+- Avisos de integridade: ficheiro aberto no Excel (`~$`), bloqueio exclusivo, assinatura digital presente (uma gravação invalida a assinatura) e formulários sem stream binário de controlos.
 - Backup automático antes de cada gravação (10 versões por projecto), com histórico e restauro na janela **Projecto**, escrita atómica (ficheiro temporário imprevisível + `rename`) e verificação pós-escrita por releitura integral, incluindo conteúdo **byte a byte** dos módulos não editados.
 - Módulos alterados são gravados sem performance cache (`0xFFFFFFFF`), evitando que o VBE execute código compilado antigo.
+
+**Execução VBE (Windows + Excel)**
+
+- `View → Run / Compile…` (ou `F5`) lista macros públicas sem parâmetros em módulos standard e executa-as numa instância invisível do Excel.
+- Compilação real do projecto no VBE; execução com `Application.Run`, erros devolvidos à consola **Output** e tempo de cada operação.
+- O livro é aberto sem guardar alterações no fim; caixas de diálogo (`MsgBox`, `InputBox`, erros de compilação) são limitadas por um timeout que termina apenas a instância de Excel criada para o efeito.
+- A execução é bloqueada quando a análise local encontra erros, para evitar diálogos modais do VBE.
 
 **Segurança e limites**
 
@@ -50,8 +59,9 @@ O projecto nasceu de um editor visual e foi reconstruído em torno de um motor p
 ## Requisitos
 
 - Node.js 20+ e npm.
-- Windows, macOS ou Linux para o editor. A gravação de ficheiros Office não exige Office instalado.
-- Para compilar/executar VBA continua a ser necessário o Microsoft Office/VBE; esta aplicação **edita e analisa**, não compila nem executa VBA.
+- Windows, macOS ou Linux para editar e gravar. A gravação de ficheiros Office não exige Office instalado.
+- Compilação e execução VBE exigem **Windows + Microsoft Excel**. A aplicação edita e analisa sem Office; a ponte VBE é opcional.
+- Para abrir projectos protegidos por palavra-passe, o Excel pode pedir credenciais; nesse caso a execução termina por timeout e deve ser feita no Excel.
 
 ## Instalação e execução
 
@@ -105,11 +115,12 @@ tests/unit|integration|performance
 docs/                    auditoria, arquitectura, IA e roadmap
 ```
 
-Documentação detalhada: [HARDENING](docs/HARDENING.md), [AUDIT](docs/AUDIT.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [AI](docs/AI.md), [RIBBON](docs/RIBBON.md), [COMMERCIAL](docs/COMMERCIAL.md), [MARKET](docs/MARKET.md), [ROADMAP](docs/ROADMAP.md).
+Documentação detalhada: [HARDENING](docs/HARDENING.md), [AUDIT](docs/AUDIT.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [AI](docs/AI.md), [RIBBON](docs/RIBBON.md), [RUNTIME](docs/RUNTIME.md), [UI](docs/UI.md), [COMMERCIAL](docs/COMMERCIAL.md), [MARKET](docs/MARKET.md), [ROADMAP](docs/ROADMAP.md).
 
 ## Limitações conhecidas
 
-- Não compila nem executa VBA: a análise é estática e local. Qualquer funcionalidade de execução futura terá de passar pelo Office/VBE num ambiente Windows e ser apresentada como tal.
+- A compilação/execução VBE exige Windows e Microsoft Excel. A lista de macros cobre apenas procedimentos públicos sem parâmetros; não substitui breakpoints, `Immediate Window` nem debug passo a passo.
+- Um `MsgBox`/`InputBox` ou erro de compilação bloqueia até ao timeout de 45–60 s; a instância de Excel criada pela ponte é terminada, sem tocar noutros Excel abertos.
 - RibbonX suporta actualmente separadores, grupos, botões, `toggleButton` e `editBox`. Menus, dropdowns, controlos dinâmicos e imagens personalizadas ainda não estão implementados.
 - A exportação `.xlam` converte apenas livros `.xlsm`; `.xlsb` e `.xls` não são convertidos.
 - O Ribbon foi validado em Excel `.xlsm` e no `.xlam` exportado (16.0 x86); Word e PowerPoint ainda não têm validação real nesta vaga.
@@ -121,4 +132,4 @@ Documentação detalhada: [HARDENING](docs/HARDENING.md), [AUDIT](docs/AUDIT.md)
 
 ## Qualidade
 
-Este repositório é validado por `npm run typecheck`, `npm run lint`, `npm test` (48 testes automáticos; o teste manual de Excel fica opt-in) e `npm run build`. Os testes de integração escrevem projectos reais e comparam o resultado com o motor de leitura; a compatibilidade OLE foi ainda verificada com `oletools`/`olevba` e com Microsoft Excel 16.0 em Windows. O RibbonX foi validado no Excel real e documentado em [RIBBON](docs/RIBBON.md). Métricas de referência e metodologia estão em [HARDENING](docs/HARDENING.md) e [AUDIT](docs/AUDIT.md).
+Este repositório é validado por `npm run typecheck`, `npm run lint`, `npm test` (52 testes automáticos; o teste manual de Excel fica opt-in) e `npm run build`. Os testes de integração escrevem projectos reais e comparam o resultado com o motor de leitura, incluindo a preservação byte a byte dos designers de formulário. A ponte VBE foi validada com Excel 16.0: compilação (`VBE_COMPILED`) e execução de `OutrasFuncoes.AddFormulas` (`VBE_RUN_OK`). O RibbonX foi validado no Excel real e documentado em [RIBBON](docs/RIBBON.md). Métricas de referência e metodologia estão em [HARDENING](docs/HARDENING.md) e [AUDIT](docs/AUDIT.md).

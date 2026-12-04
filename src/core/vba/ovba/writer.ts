@@ -400,6 +400,94 @@ function formStoragePath(module: VbaModule): string | null {
   return `Root Entry/${stream}`
 }
 
+interface FormStorageSnapshot {
+  name: string
+  streams: Map<string, Uint8Array>
+}
+
+function collectFormStorage(cfb: CFB.CFB$Container, name: string): FormStorageSnapshot | null {
+  const prefix = normalizeCfbPath(`Root Entry/${name}`)
+  const streams = new Map<string, Uint8Array>()
+  for (let index = 0; index < cfb.FullPaths.length; index++) {
+    const entry = cfb.FileIndex[index]
+    if (entry.type !== 2 || !entry.content) continue
+    const path = normalizeCfbPath(cfb.FullPaths[index] ?? '')
+    if (!path.startsWith(`${prefix}/`)) continue
+    streams.set(path.slice(prefix.length + 1), entryBytes(entry))
+  }
+  return streams.size > 0 ? { name, streams } : null
+}
+
+function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.length !== right.length) return false
+  for (let index = 0; index < left.length; index++) {
+    if (left[index] !== right[index]) return false
+  }
+  return true
+}
+
+/**
+ * The form designer is opaque binary data. Before accepting a write we compare
+ * every stream under the form storage with the original container. Editing VBA
+ * code must never mutate `f`, `o`, `VBFrame` or nested control streams.
+ */
+function verifyFormDesigners(
+  original: Uint8Array,
+  patched: Uint8Array,
+  project: VbaProject,
+  writes: ModuleWrite[],
+  deletions: Set<string>
+): void {
+  const originals = new Map<string, FormStorageSnapshot>()
+  const before = CFB.read(original, { type: 'array' })
+  for (const module of project.modules) {
+    if (module.kind !== 'form') continue
+    const snapshot = collectFormStorage(before, module.streamName || module.name)
+    if (snapshot) originals.set(module.name.toLowerCase(), snapshot)
+  }
+  if (originals.size === 0) return
+
+  const after = CFB.read(patched, { type: 'array' })
+  const renamed = new Map<string, string>()
+  for (const write of writes) {
+    if (write.original?.kind === 'form' && write.renamedFrom) {
+      renamed.set(write.original.name.toLowerCase(), write.module.name)
+    }
+  }
+
+  for (const [key, snapshot] of originals) {
+    const originalName = project.modules.find((module) => module.name.toLowerCase() === key)?.name
+    const finalName = renamed.get(key) ?? originalName ?? snapshot.name
+    if (deletions.has(key)) {
+      if (collectFormStorage(after, finalName)) {
+        throw new ProjectWriteError(
+          `A gravação deixou o designer do formulário eliminado "${snapshot.name}" no ficheiro.`
+        )
+      }
+      continue
+    }
+
+    const current = collectFormStorage(after, finalName)
+    if (!current) {
+      throw new ProjectWriteError(
+        `A gravação removeu o designer do formulário "${snapshot.name}"; operação cancelada.`
+      )
+    }
+    const wasRenamed = renamed.has(key)
+    for (const [streamName, bytes] of snapshot.streams) {
+      // VBFrame stores the designer name and is the only stream that may change
+      // during a rename. All control binary data must remain byte-identical.
+      if (wasRenamed && streamName === 'vbframe') continue
+      const copy = current.streams.get(streamName)
+      if (!copy || !equalBytes(bytes, copy)) {
+        throw new ProjectWriteError(
+          `A gravação alterou o designer do formulário "${snapshot.name}" (stream ${streamName}); operação cancelada.`
+        )
+      }
+    }
+  }
+}
+
 /** The form designer stores the code name in `VBFrame`; moving the storage
  * alone leaves VBE with a component whose name no longer matches. */
 function renameFormDesigner(
@@ -670,6 +758,7 @@ export async function writeVbaProject(
 
   CFB.utils.cfb_gc(cfb)
   const patched = new Uint8Array(CFB.write(cfb, { type: 'array' }) as number[])
+  verifyFormDesigners(target.container, patched, project, writes, deletions)
 
   if (target.package && target.entryName) {
     const zip = await JSZip.loadAsync(target.package)

@@ -4,6 +4,7 @@ import { app, dialog, BrowserWindow } from 'electron'
 import {
   copyFile,
   mkdir,
+  open,
   readFile,
   readdir,
   rename,
@@ -98,6 +99,46 @@ function hasInvalidNameCharacters(name: string): boolean {
     if (code < 0x20 || code === 0x7f || name[index] === '/' || name[index] === '\\') return true
   }
   return false
+}
+
+/**
+ * Excel keeps a hidden `~$` owner file next to a workbook while it is open.
+ * The exact name is not guaranteed for long paths, so match the suffix as well.
+ */
+async function findOfficeLock(path: string): Promise<string | null> {
+  try {
+    const directory = dirname(path)
+    const base = basename(path).toLowerCase()
+    const entries = await readdir(directory)
+    const candidate = entries.find((name) => {
+      if (!name.startsWith('~$')) return false
+      const owner = name.slice(2).toLowerCase()
+      return owner === base || owner === base.slice(0, 2) || owner.endsWith(base.slice(-8))
+    })
+    return candidate ? join(directory, candidate) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * A read/write handle is a second signal: some Excel configurations keep the
+ * file exclusively open without leaving a `~$` file. Failure is expected when
+ * Excel owns the workbook; success does not guarantee the file is unlocked.
+ */
+async function isFileExclusivelyLocked(path: string): Promise<boolean> {
+  try {
+    const handle = await open(path, 'r+')
+    await handle.close()
+    return false
+  } catch (error) {
+    return Boolean(
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      /EBUSY|EACCES|EPERM/.test(String((error as { code?: string }).code))
+    )
+  }
 }
 
 function validateModulePayload(
@@ -240,6 +281,21 @@ async function loadProject(path: string): Promise<OpenProjectResult> {
     entryName: read.zipEntryName,
     read,
     openedAt: Date.now()
+  }
+  const lockFile = await findOfficeLock(path)
+  if (lockFile) {
+    read.project.warnings.push(
+      `O ficheiro parece estar aberto no Excel (${basename(lockFile)}). Feche-o antes de gravar para evitar conflitos.`
+    )
+  } else if (await isFileExclusivelyLocked(path)) {
+    read.project.warnings.push(
+      'O ficheiro está bloqueado por outro processo. A gravação pode falhar até o bloqueio ser libertado.'
+    )
+  }
+  if (read.project.signatures.length > 0) {
+    read.project.warnings.push(
+      'Assinatura digital detectada: gravar o projeto invalida a assinatura existente; o Excel terá de a renovar.'
+    )
   }
   projects.set(path, state)
   activePath = path
