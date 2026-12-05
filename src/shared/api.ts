@@ -78,6 +78,10 @@ export interface ExportAddinResult {
 export interface ExportModuleRequest {
   fileName: string
   text: string
+  /** Título da caixa de guardar. Por omissão: “Exportar módulo”. */
+  title?: string
+  /** Nome do filtro de extensão. Por omissão: “Módulo VBA”. */
+  filterName?: string
 }
 
 export type VbeMode = 'probe' | 'compile' | 'run'
@@ -199,6 +203,7 @@ export const IPC = {
   projectBackups: 'project:backups',
   projectRestoreBackup: 'project:restore-backup',
   projectExportAddin: 'project:export-addin',
+  projectOpenInExcel: 'project:open-in-excel',
   modulesImport: 'modules:import',
   moduleExport: 'modules:export',
   moduleExportAll: 'modules:export-all',

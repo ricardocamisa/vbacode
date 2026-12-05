@@ -1,26 +1,30 @@
 # Interface
 
-A interface segue o vídeo de lançamento do VBACODE (`0_RoOfoGAwc`): titlebar de 44 px, activity bar de 44 px, Explorer de 252 px, abas de 36 px, editor Monaco em `#1e1e1e`, consola preta e painel de IA de 330 px. O acento é `#34c78d`; a paleta é próxima do VS Code, não o antigo tema verde-tintado.
+A interface segue o vídeo de lançamento do VBACODE (`0_RoOfoGAwc`): titlebar de 44 px, activity bar de 44 px, Explorer de 252 px, abas de 36 px, editor Monaco em `#1e1e1e`, consola preta e painel de IA de 360 px. O acento é `#34c78d`; a paleta é próxima do VS Code, não o antigo tema verde-tintado.
 
 ## Estrutura
 
-- **Titlebar** `#0a0a0a`: menus `File`, `Edit`, `Selection`, `View`, wordmark `VBACODE` centrado, controlos de janela.
+- **Titlebar** `#0a0a0a`: menus `File`, `Edit`, `Selection`, `View`, wordmark `VBACODE` centrado. No canto superior direito: alternância Sol/Lua do tema, mostrar/ocultar AI Assistant e minimizar/maximizar/fechar. Preferences saiu da titlebar e continua na activity bar e em `View → Preferences…`.
 - **Activity bar** `#171717`: Explorer, Find module, Project and versions, Library, Preferences.
 - **Explorer** `#171717`: raiz `VBAProject (nome)`, grupos colapsáveis (`Microsoft Excel Objects`, `Forms`, `Modules`, `Class Modules`, `Ribbon Customization`) com contagens, ícones coloridos, extensões, criação, importação e menu de contexto.
 - **Abas** 36 px: activa `#0c0c0c`, inactivas `#111111`; editor `#1e1e1e` com Monaco, minimapa e barra de estado do editor.
-- **Consola** 128 px: `Output` e `Problems` funcionais, contagens, diagnóstico clicável e linhas `[VBE]` da execução.
-- **AI Assistant** 330 px: orb verde, quick actions, composer `Auto`, contexto do módulo e autoria `VBACODE AI`; a chave é BYOK e nunca chega ao renderer.
+- **Consola** 128 px por omissão: `Output` e `Problems` funcionais, contagens, diagnóstico clicável e linhas `[VBE]` da execução.
+- **AI Assistant** 360 px por omissão: orb verde, quick actions, composer `Auto`, contexto do módulo e autoria `VBACODE AI`; a chave é BYOK e nunca chega ao renderer.
+- **Painéis redimensionáveis**: Explorer 180–440 px, AI Assistant 280–560 px e consola 80–420 px. Arrastar o separador, usar as setas com o separador focado (`Shift` para passos maiores) ou duplo clique para repor. O tamanho fica em `localStorage` (`vbacode.layout.v1`) e sobrevive a reinícios.
+- **Project Health**: `View → Project Health…` ou `Ctrl+Shift+H` abre um relatório de confiança do ficheiro com estrutura OVBA, gravação verificada, designers de formulário, assinatura digital, backups, análise local, avisos de integridade e runtime VBE. Mostra um score, lista formulários e avisos, copia o relatório em Markdown e exporta `.md`.
+- **Projecto**: a janela `Project and versions` mostra o ficheiro actual, versões anteriores, `Abrir no Excel` (aplicação associada), exportação de módulos e `.xlam`.
 - **Estados iniciais**: wordmark grande, `Select Excel Project` e cartões `Module`/`Class`/`Form` em `Start Coding`.
 - **Formulários**: ao abrir um `.frm`, uma faixa `FORM DESIGNER` mostra caption e dimensões lidas do `VBFrame`; o designer binário continua preservado byte a byte e não é editável na aplicação.
-- **Temas**: escuro principal e claro, ambos com o mesmo layout.
+- **Temas**: escuro principal e claro, ambos com o mesmo layout; o botão da titlebar alterna e mostra o estado actual.
 
 ## Desvios deliberados
 
 - `View → Run / Compile…` e o diálogo `Run & Compile` são uma adição funcional; não existem no vídeo.
+- `Project Health` é uma adição funcional e o principal diferencial de confiança; não existe no vídeo.
 - A consola não inventa um separador `VBA Extraction`; mostra `Output`/`Problems` reais.
 - O painel de IA não usa as marcas Antigravity/Gemini mostradas no vídeo; mantém `VBACODE AI` e BYOK.
 - Não há status bar inferior, tal como no vídeo.
 
 ## Validação
 
-Capturas de 2026-12-04: estado inicial escuro, projecto aberto com Explorer/abas/Monaco/consola, tema claro, AI gate sem chave, `Start Coding` e diálogo `Run & Compile`. `npm run typecheck`, ESLint, 52 testes e `npm run build` passam.
+Capturas de 2026-12-05: estado inicial escuro, projecto aberto, separadores laterais e inferior arrastados com persistência, painel AI redimensionado, `Project Health` com score e avisos, tema claro. `npm run typecheck`, ESLint, 52 testes e `npm run build` passam.

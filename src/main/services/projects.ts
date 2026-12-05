@@ -1,6 +1,6 @@
 /** File system + MS-OVBA orchestration for projects (main process). */
 
-import { app, dialog, BrowserWindow } from 'electron'
+import { app, dialog, BrowserWindow, shell } from 'electron'
 import {
   copyFile,
   mkdir,
@@ -787,12 +787,11 @@ export async function importModules(): Promise<ImportModulesResult> {
 
 export async function exportModule(request: ExportModuleRequest): Promise<string | null> {
   const window = requireWindow()
+  const extension = extname(request.fileName).replace('.', '') || 'bas'
   const options = {
-    title: 'Exportar módulo',
+    title: request.title ?? 'Exportar módulo',
     defaultPath: request.fileName,
-    filters: [
-      { name: 'Módulo VBA', extensions: [extname(request.fileName).replace('.', '') || 'bas'] }
-    ]
+    filters: [{ name: request.filterName ?? 'Módulo VBA', extensions: [extension] }]
   }
   const result = window
     ? await dialog.showSaveDialog(window, options)
@@ -856,4 +855,15 @@ export function currentProjectInfo(): { path: string; modules: number } | null {
   const state = activeProject()
   if (!state) return null
   return { path: state.path, modules: state.read.project.modules.length }
+}
+
+/** Abre o ficheiro activo com a aplicação associada (Excel no Windows). */
+export async function openProjectInExcel(): Promise<void> {
+  const state = activeProject()
+  if (!state) throw new Error('Nenhum projecto aberto.')
+  if (process.platform !== 'win32') {
+    throw new Error('Abrir no Excel está disponível apenas no Windows.')
+  }
+  const result = await shell.openPath(state.path)
+  if (result) throw new Error(result)
 }

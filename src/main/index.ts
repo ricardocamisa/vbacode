@@ -27,6 +27,7 @@ import {
   importModules,
   listBackups,
   openProjectDialog,
+  openProjectInExcel,
   openProjectPath,
   restoreBackup,
   saveProject
@@ -214,6 +215,10 @@ function registerAppIpc(): void {
   ipcMain.handle(IPC.projectExportAddin, (event) => {
     assertTrustedSender(event)
     return exportAddin()
+  })
+  ipcMain.handle(IPC.projectOpenInExcel, (event) => {
+    assertTrustedSender(event)
+    return openProjectInExcel()
   })
   ipcMain.handle(IPC.modulesImport, (event) => {
     assertTrustedSender(event)

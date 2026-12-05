@@ -44,7 +44,9 @@ const api = {
     backups: (): Promise<BackupInfo[]> => ipcRenderer.invoke(IPC.projectBackups),
     restoreBackup: (path: string): Promise<OpenProjectResult> =>
       ipcRenderer.invoke(IPC.projectRestoreBackup, path),
-    exportAddin: (): Promise<ExportAddinResult | null> => ipcRenderer.invoke(IPC.projectExportAddin)
+    exportAddin: (): Promise<ExportAddinResult | null> =>
+      ipcRenderer.invoke(IPC.projectExportAddin),
+    openInExcel: (): Promise<void> => ipcRenderer.invoke(IPC.projectOpenInExcel)
   },
   modules: {
     import: (): Promise<ImportModulesResult> => ipcRenderer.invoke(IPC.modulesImport),

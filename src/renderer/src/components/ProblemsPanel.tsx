@@ -9,6 +9,7 @@ interface ProblemsPanelProps {
   status: string
   runtimeLog: string[]
   collapsed: boolean
+  height: number
   onToggle: () => void
   onReveal: (moduleId: string, line: number, column: number) => void
 }
@@ -53,7 +54,10 @@ export function ProblemsPanel(props: ProblemsPanelProps): React.JSX.Element {
       : rows
 
   return (
-    <section className={`console ${props.collapsed ? 'collapsed' : ''}`}>
+    <section
+      className={`console ${props.collapsed ? 'collapsed' : ''}`}
+      style={{ height: props.collapsed ? 35 : props.height }}
+    >
       <div className="console-header">
         <button
           className={`console-tab ${tab === 'output' ? 'active' : ''}`}

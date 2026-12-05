@@ -42,6 +42,13 @@ O projecto nasceu de um editor visual e foi reconstruído em torno de um motor p
 - O livro é aberto sem guardar alterações no fim; caixas de diálogo (`MsgBox`, `InputBox`, erros de compilação) são limitadas por um timeout que termina apenas a instância de Excel criada para o efeito.
 - A execução é bloqueada quando a análise local encontra erros, para evitar diálogos modais do VBE.
 
+**Interface e confiança**
+
+- Explorer, AI Assistant e consola redimensionáveis (arrastar, setas ou duplo clique para repor), com tamanhos persistidos entre sessões.
+- Canto superior direito com alternância de tema, mostrar/ocultar AI Assistant e controlos de janela.
+- **Abrir no Excel** na janela Projecto: abre o ficheiro em disco com a aplicação associada, sem passar pelo VBE.
+- **Project Health** (`View → Project Health…`, `Ctrl+Shift+H`): score de confiança do ficheiro, estrutura OVBA, gravação verificada, designers de formulário, assinatura, backups, análise local, avisos e runtime VBE; relatório Markdown copiável e exportável.
+
 **Segurança e limites**
 
 - Processo renderer isolado (`contextIsolation`, `sandbox`, sem `nodeIntegration`), preload mínimo e validação de remetente em todos os canais IPC.
@@ -127,6 +134,7 @@ Documentação detalhada: [HARDENING](docs/HARDENING.md), [AUDIT](docs/AUDIT.md)
 - Formulários **importados** não preservam o designer binário (`.frx`): entra apenas o código. A eliminação remove o designer associado de forma intencional e consistente.
 - Atalhos são os do Monaco/VBE; ainda não existe um editor gráfico de keybindings.
 - O histórico de versões lista e restaura os backups automáticos; não faz diferenças entre versões nem restauro selectivo por módulo.
+- O âmbito é edição, verificação e execução VBA. Não gera aplicações Ribbon + WebView2 como o Ribdim nem apps HTML embebidas como o Websheet; abre e verifica o livro que esses fluxos produzem.
 - A facturação/subscrição gerida por servidor não faz parte desta versão; o modo é BYOK com quota local, sem mecanismos de licenciamento apresentados como seguros.
 - O fixture `tests/fixtures/sample.xlsm` é um livro real usado para validar o motor; contém dados de um projecto escolar e não deve ser redistribuído numa versão pública sem ser substituído por um livro sintético.
 

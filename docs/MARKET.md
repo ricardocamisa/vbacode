@@ -1,8 +1,8 @@
-# Estratégia de mercado — vbacode vs Ribdim
+# Estratégia de mercado — vbacode vs Ribdim e Websheet
 
 Este documento define uma estratégia agressiva, mas verificável. Não assume
-paridade total com o Ribdim e não apresenta funcionalidades futuras como se já
-existissem.
+paridade total com o Ribdim nem com o Websheet e não apresenta funcionalidades
+futuras como se já existissem.
 
 ## 1. O que o Ribdim já é
 
@@ -12,14 +12,34 @@ integração com Cursor/VS Code/Windsurf e outros editores, snippets, templates,
 gestor de projectos e cursos. É uma aplicação Tauri 2 + React 19, com plano
 gratuito limitado a três exportações por dia e plano Pro pago.
 
+A versão instalada (2.4.0) vai mais longe do que a página de funcionalidades
+sugere: inclui `Excel Apps BETA`, `Catalog`, `Sign In`, hosts WebView2
+(`RibdimAppHost-packed.xll`/`RibdimAppHost64-packed.xll`) e um scaffold C# com
+`Ribbon.cs`, `Panel.cs`, `PanelView.cs`, `Bridge` e `SheetEvents`. Ou seja,
+também gera **aplicações Excel com Ribbon e painéis WebView2**, não apenas
+módulos VBA.
+
 Fontes: [site PT](https://www.ribdim.com/pt/),
 [funcionalidades](https://www.ribdim.com/en/features) e
 [lançamento](https://www.ribdim.com/en/blog/ribdim-launch).
 
+## 1.1. O que o Websheet é
+
+O Websheet (1.2.2) segue outra tese: colocar **HTML/CSS/JS dentro do Excel**
+através de WebView2 num UserForm, sem ActiveX, sem registo COM e sem
+administrador, entregue como um único `.xlsm`. Tem bridge API, hot reload e
+comandos `xl new`, `xl dev`, `xl test`, `xl ship` e `xl pack`; o wizard observado
+pede nome, local e backend de dados (Excel, Access, Supabase, Outro).
+
+É um **framework de apps HTML dentro do Excel**, não um editor VBA externo.
+Ribdim e Websheet competem, portanto, pelo mesmo comprador de “quero uma app
+dentro do Excel”, com modelos diferentes: Ribdim constrói a casca Ribbon +
+WebView2; Websheet constrói o conteúdo HTML e entrega o livro.
+
 Consequência estratégica: **não vale a pena entrar numa corrida de “mais
-features”**. O Ribdim está mais maduro no designer, no ecossistema de IA e na
-distribuição. O `vbacode` deve atacar uma necessidade diferente e mais
-defensável.
+features” nem copiar o modelo app builder**. O Ribdim está mais maduro no
+designer e na distribuição; o Websheet tem uma proposta de embed muito clara.
+O `vbacode` deve atacar uma necessidade diferente e mais defensável.
 
 ## 2. A tese
 
@@ -32,6 +52,8 @@ Essa tese é sustentada por algo que já existe no produto:
 - preservação byte a byte dos módulos não editados;
 - backups e restauro;
 - análise estática à escala do projecto;
+- relatório **Project Health** exportável, com score, designers de formulário,
+  assinatura, backups, avisos e disponibilidade do runtime VBE;
 - núcleo offline, sem conta nem servidor;
 - cobertura multi-Office no motor, com validação real em Excel `.xlsm`.
 
@@ -40,23 +62,32 @@ de exportação.
 
 ## 3. Matriz honesta
 
-| Dimensão                  | Ribdim                             | vbacode                                                                      | Leitura                |
-| ------------------------- | ---------------------------------- | ---------------------------------------------------------------------------- | ---------------------- |
-| Designer Ribbon           | Maduro, com menus e mais controlos | Separadores, grupos, botões, toggle, editBox, drag-and-drop                  | Ribdim lidera          |
-| Formulários `.frm`/`.frx` | Designer visual                    | Metadados lidos; designer binário preservado byte a byte, ainda não editável | Lacuna do vbacode      |
-| Execução/compilação VBE   | Não documentada publicamente       | Compilação e `Application.Run` reais no Excel, com timeout                   | Diferencial do vbacode |
-| Callbacks automáticos     | Sim                                | Sim, só para callbacks em falta                                              | Paridade parcial       |
-| Exportação `.xlam`        | Sim                                | Sim, conversão de pacote `.xlsm` validada no Excel                           | Paridade               |
-| Snippets/templates        | Sim, com bibliotecas               | 12 entradas offline                                                          | Paridade inicial       |
-| IA integrada              | Assistente no editor               | BYOK opcional, sem dependência                                               | Modelos diferentes     |
-| Editores externos         | Cursor/VS Code/Windsurf            | Não                                                                          | Lacuna                 |
-| Integridade do ficheiro   | Não documentada publicamente       | Escrita atómica, verificação, backups                                        | Diferencial do vbacode |
-| Análise de projecto       | IntelliSense e assistência         | Analyzer próprio, multi-módulo                                               | Diferencial discreto   |
-| Offline / privacidade     | Aplicação nativa; IA Pro           | Núcleo 100% offline; IA opcional                                             | Diferencial            |
-| Preço                     | Free limitado + Pro                | Core gratuito; Pro por definir                                               | Oportunidade           |
+| Dimensão                  | Ribdim                                | vbacode                                                                      | Leitura                |
+| ------------------------- | ------------------------------------- | ---------------------------------------------------------------------------- | ---------------------- |
+| Designer Ribbon           | Maduro, com menus e mais controlos    | Separadores, grupos, botões, toggle, editBox, drag-and-drop                  | Ribdim lidera          |
+| Formulários `.frm`/`.frx` | Designer visual                       | Metadados lidos; designer binário preservado byte a byte, ainda não editável | Lacuna do vbacode      |
+| Execução/compilação VBE   | Não documentada publicamente          | Compilação e `Application.Run` reais no Excel, com timeout                   | Diferencial do vbacode |
+| Project Health            | Não observado na UI instalada         | Relatório com score, avisos, formulários e exportação `.md`                  | Diferencial do vbacode |
+| App builder / WebView2    | Sim (`Excel Apps BETA`, hosts `.xll`) | Não por desenho                                                              | Fora do DNA            |
+| Abrir em app externa      | `Open in App`                         | `Abrir no Excel` na janela Projecto                                          | Paridade               |
+| Wizard de projecto        | `New Project` com scaffold            | Abrir `.xlsm`/`.xlam`; sem wizard                                            | Lacuna menor           |
+| Callbacks automáticos     | Sim                                   | Sim, só para callbacks em falta                                              | Paridade parcial       |
+| Exportação `.xlam`        | Sim                                   | Sim, conversão de pacote `.xlsm` validada no Excel                           | Paridade               |
+| Snippets/templates        | Sim, com bibliotecas                  | 12 entradas offline                                                          | Paridade inicial       |
+| IA integrada              | Assistente no editor                  | BYOK opcional, sem dependência                                               | Modelos diferentes     |
+| Editores externos         | Cursor/VS Code/Windsurf               | Não                                                                          | Lacuna                 |
+| Integridade do ficheiro   | Não documentada publicamente          | Escrita atómica, verificação, backups                                        | Diferencial do vbacode |
+| Análise de projecto       | IntelliSense e assistência            | Analyzer próprio, multi-módulo                                               | Diferencial discreto   |
+| Offline / privacidade     | Aplicação nativa; IA Pro              | Núcleo 100% offline; IA opcional                                             | Diferencial            |
+| Preço                     | Free limitado + Pro                   | Core gratuito; Pro por definir                                               | Oportunidade           |
 
 A tabela é deliberadamente conservadora: o que não foi testado não é
 apresentado como vantagem.
+
+O **Websheet** não entra nesta matriz porque joga outro jogo: entrega uma app
+HTML dentro de um `.xlsm`, com bridge e hot reload, e não um editor VBA. O
+`vbacode` não deve competir nesse eixo; deve conseguir abrir e verificar o
+resultado que o Websheet produz, sem o substituir.
 
 ## 4. Público-alvo
 
@@ -159,6 +190,9 @@ o licenciamento não pode contradizê-la.
 
 ## 9. Tácticas agressivas, mas limpas
 
+- **Project Health como prova de compra.** Abrir o ficheiro do cliente e mostrar
+  um relatório de saúde antes de tocar no código. É a demonstração mais curta
+  do argumento “confiança verificável”, e já existe no produto.
 - **Comparação pública e verificável.** Tabela de funcionalidades com data,
   versão e ficheiro de teste. Nada de benchmarks inventados.
 - **“Traga o seu ficheiro mais assustador.”** Campanha para abrir ficheiros

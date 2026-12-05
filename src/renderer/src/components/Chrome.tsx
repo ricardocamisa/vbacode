@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import {
+  Copy,
   Files,
   GitBranch,
   LayoutGrid,
   Minus,
-  PanelRight,
+  Moon,
+  PanelRightClose,
+  PanelRightOpen,
   Search,
   Settings,
-  SlidersHorizontal,
   Square,
+  Sun,
   X
 } from 'lucide-react'
 
@@ -25,6 +28,7 @@ interface TitlebarProps {
   fileName: string | null
   dirtyCount: number
   aiOpen: boolean
+  theme: 'dark' | 'light'
   onOpen: () => void
   onSave: () => void
   onSaveAs: () => void
@@ -35,6 +39,7 @@ interface TitlebarProps {
   onOpenSettings: () => void
   onToggleTheme: () => void
   onManageProject: () => void
+  onProjectHealth: () => void
   onShowView: (view: ShellView) => void
   onToggleConsole: () => void
   onQuickOpen: () => void
@@ -158,6 +163,12 @@ export function Titlebar(props: TitlebarProps): React.JSX.Element {
     { label: 'Toggle Console', run: props.onToggleConsole },
     { label: '-' },
     {
+      label: 'Project Health…',
+      shortcut: 'Ctrl+Shift+H',
+      run: props.onProjectHealth,
+      disabled: !props.fileName
+    },
+    {
       label: 'Run / Compile…',
       shortcut: 'F5',
       run: props.onRunMacro,
@@ -213,27 +224,44 @@ export function Titlebar(props: TitlebarProps): React.JSX.Element {
         {props.dirtyCount > 0 ? (
           <span className="dirty-indicator">{props.dirtyCount} unsaved</span>
         ) : null}
-        <button className="icon-btn" title="Preferences" onClick={props.onOpenSettings}>
-          <SlidersHorizontal size={15} />
+        <button
+          className="icon-btn titlebar-icon"
+          title={props.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          aria-label={props.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          onClick={props.onToggleTheme}
+        >
+          {props.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
         </button>
         <button
           className={`panel-toggle ${props.aiOpen ? 'active' : ''}`}
           title={props.aiOpen ? 'Hide AI Assistant' : 'Show AI Assistant'}
+          aria-label={props.aiOpen ? 'Hide AI Assistant' : 'Show AI Assistant'}
+          aria-pressed={props.aiOpen}
           onClick={props.onToggleAi}
         >
-          <PanelRight size={17} />
+          {props.aiOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
         </button>
         <div className="window-controls">
-          <button title="Minimize" onClick={() => void window.api.window.minimize()}>
+          <button
+            title="Minimize"
+            aria-label="Minimize"
+            onClick={() => void window.api.window.minimize()}
+          >
             <Minus size={14} />
           </button>
           <button
             title={maximized ? 'Restore' : 'Maximize'}
+            aria-label={maximized ? 'Restore' : 'Maximize'}
             onClick={() => void window.api.window.toggleMaximize()}
           >
-            <Square size={maximized ? 11 : 12} />
+            {maximized ? <Copy size={12} /> : <Square size={12} />}
           </button>
-          <button className="close" title="Close" onClick={() => void window.api.window.close()}>
+          <button
+            className="close"
+            title="Close"
+            aria-label="Close"
+            onClick={() => void window.api.window.close()}
+          >
             <X size={15} />
           </button>
         </div>

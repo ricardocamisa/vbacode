@@ -36,6 +36,7 @@ interface RendererApi {
     backups: () => Promise<BackupInfo[]>
     restoreBackup: (path: string) => Promise<OpenProjectResult>
     exportAddin: () => Promise<ExportAddinResult | null>
+    openInExcel: () => Promise<void>
   }
   modules: {
     import: () => Promise<ImportModulesResult>

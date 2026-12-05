@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react'
-import { FolderOpen, Save, Download, X, DoorClosed, RotateCcw, History } from 'lucide-react'
+import {
+  FolderOpen,
+  Save,
+  Download,
+  X,
+  DoorClosed,
+  RotateCcw,
+  History,
+  ExternalLink
+} from 'lucide-react'
 import { ActivityBar, Titlebar, type ShellView } from './components/Chrome'
 import { ProjectTree } from './components/ProjectTree'
 import { EditorArea } from './components/EditorArea'
@@ -10,17 +19,43 @@ import { QuickOpen } from './components/QuickOpen'
 import { RunDialog } from './components/RunDialog'
 import { RibbonDesigner } from './components/RibbonDesigner'
 import { LibraryPanel } from './components/LibraryPanel'
+import { Splitter } from './components/Splitter'
+import { ProjectHealthDialog } from './components/ProjectHealthDialog'
 import { ProjectProvider, useProject, useProjectState } from './hooks/useProject'
 import { SettingsProvider, useSettings, useSettingsState } from './hooks/useSettings'
 import type { BackupInfo, RecentProject } from '../../shared/api'
 import { exportModuleText, moduleFileName } from '../../core/vba/project'
 import { applyTemplatePlaceholders, type LibraryEntry } from '../../core/vba/library'
 
+const LAYOUT_KEY = 'vbacode.layout.v1'
+
+interface LayoutState {
+  sidebar: number
+  ai: number
+  console: number
+}
+
+const DEFAULT_LAYOUT: LayoutState = { sidebar: 252, ai: 360, console: 128 }
+
+function readLayout(): LayoutState {
+  try {
+    const stored = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') as Partial<LayoutState>
+    return {
+      sidebar: Math.min(440, Math.max(180, stored.sidebar ?? DEFAULT_LAYOUT.sidebar)),
+      ai: Math.min(560, Math.max(280, stored.ai ?? DEFAULT_LAYOUT.ai)),
+      console: Math.min(420, Math.max(80, stored.console ?? DEFAULT_LAYOUT.console))
+    }
+  } catch {
+    return DEFAULT_LAYOUT
+  }
+}
+
 function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
   const project = useProject()
   const [recent, setRecent] = useState<RecentProject[]>([])
   const [backups, setBackups] = useState<BackupInfo[]>([])
   const [backupsError, setBackupsError] = useState<string | null>(null)
+  const [excelError, setExcelError] = useState<string | null>(null)
 
   useEffect(() => {
     void window.api.project.recent().then(setRecent)
@@ -87,6 +122,24 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
                   Exportar .xlam
                 </button>
                 <button
+                  className="btn"
+                  title="Abrir o ficheiro actual com a aplicação associada (Excel)"
+                  onClick={() => {
+                    setExcelError(null)
+                    void window.api.project
+                      .openInExcel()
+                      .catch((reason: unknown) =>
+                        setExcelError(
+                          reason instanceof Error
+                            ? reason.message
+                            : 'Não foi possível abrir no Excel.'
+                        )
+                      )
+                  }}
+                >
+                  <ExternalLink size={13} /> Abrir no Excel
+                </button>
+                <button
                   className="btn danger"
                   onClick={() => {
                     void project.closeProject()
@@ -96,6 +149,11 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
                   <DoorClosed size={13} /> Fechar projecto
                 </button>
               </div>
+              {excelError ? (
+                <div className="note" style={{ color: 'var(--danger)' }}>
+                  {excelError}
+                </div>
+              ) : null}
             </fieldset>
           ) : (
             <div className="note">Nenhum projecto aberto. Abra um ficheiro Office com VBA.</div>
@@ -188,6 +246,8 @@ function Shell(): React.JSX.Element {
   const [aiOpen, setAiOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
+  const [healthOpen, setHealthOpen] = useState(false)
+  const [layout, setLayout] = useState<LayoutState>(readLayout)
   const [quickOpen, setQuickOpen] = useState(false)
   const [runOpen, setRunOpen] = useState(false)
   const [problemsCollapsed, setProblemsCollapsed] = useState(false)
@@ -208,6 +268,17 @@ function Shell(): React.JSX.Element {
     (count, list) => count + list.filter((item) => item.severity === 'error').length,
     0
   )
+
+  useEffect(() => {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout))
+  }, [layout])
+
+  const resolvedTheme: 'dark' | 'light' =
+    settings.snapshot?.settings.theme === 'light' ||
+    (settings.snapshot?.settings.theme === 'system' &&
+      document.documentElement.dataset.theme === 'light')
+      ? 'light'
+      : 'dark'
 
   const insertSnippet = (code: string): void => {
     if (!activeModule) {
@@ -263,6 +334,10 @@ function Shell(): React.JSX.Element {
         event.preventDefault()
         if (project.project) setQuickOpen(true)
       }
+      if (event.key.toLowerCase() === 'h' && event.shiftKey) {
+        event.preventDefault()
+        if (project.project) setHealthOpen(true)
+      }
       if (event.key.toLowerCase() === 'f' && event.shiftKey) {
         event.preventDefault()
         project.formatActive()
@@ -300,6 +375,7 @@ function Shell(): React.JSX.Element {
         fileName={project.fileName}
         dirtyCount={project.pendingChanges}
         aiOpen={aiOpen}
+        theme={resolvedTheme}
         onOpen={() => void project.open()}
         onSave={() => void project.save()}
         onSaveAs={() => void project.save(true)}
@@ -319,6 +395,7 @@ function Shell(): React.JSX.Element {
           void settings.update({ theme: resolved === 'light' ? 'dark' : 'light' })
         }}
         onManageProject={() => setManageOpen(true)}
+        onProjectHealth={() => setHealthOpen(true)}
         onShowView={setView}
         onToggleConsole={() => setProblemsCollapsed((current) => !current)}
         onQuickOpen={() => {
@@ -341,35 +418,48 @@ function Shell(): React.JSX.Element {
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
-        {view === 'files' ? (
-          <ProjectTree
-            project={project.project}
-            fileName={project.fileName}
-            activeId={project.activeId}
-            dirty={project.dirty}
-            onOpen={() => void project.open()}
-            onSelect={project.setActive}
-            onCreate={project.createNewModule}
-            onImport={() => void project.importModules()}
-            onExportAll={() => void project.exportAll()}
-            onExport={(id) => {
-              const module = project.project?.modules.find((item) => item.id === id)
-              if (!module) return
-              void window.api.modules
-                .export({ fileName: moduleFileName(module), text: exportModuleText(module) })
-                .catch(() => undefined)
-            }}
-            onRename={project.rename}
-            onRemove={project.remove}
-          />
-        ) : null}
-
-        {view === 'library' ? (
-          <LibraryPanel
-            hasProject={Boolean(project.project)}
-            onInsertSnippet={insertSnippet}
-            onUseTemplate={useTemplate}
-          />
+        {view === 'files' || view === 'library' ? (
+          <>
+            <div className="sidebar-wrap" style={{ width: layout.sidebar }}>
+              {view === 'files' ? (
+                <ProjectTree
+                  project={project.project}
+                  fileName={project.fileName}
+                  activeId={project.activeId}
+                  dirty={project.dirty}
+                  onOpen={() => void project.open()}
+                  onSelect={project.setActive}
+                  onCreate={project.createNewModule}
+                  onImport={() => void project.importModules()}
+                  onExportAll={() => void project.exportAll()}
+                  onExport={(id) => {
+                    const module = project.project?.modules.find((item) => item.id === id)
+                    if (!module) return
+                    void window.api.modules
+                      .export({ fileName: moduleFileName(module), text: exportModuleText(module) })
+                      .catch(() => undefined)
+                  }}
+                  onRename={project.rename}
+                  onRemove={project.remove}
+                />
+              ) : (
+                <LibraryPanel
+                  hasProject={Boolean(project.project)}
+                  onInsertSnippet={insertSnippet}
+                  onUseTemplate={useTemplate}
+                />
+              )}
+            </div>
+            <Splitter
+              axis="x"
+              label="Explorer width"
+              value={layout.sidebar}
+              min={180}
+              max={440}
+              reset={DEFAULT_LAYOUT.sidebar}
+              onChange={(sidebar) => setLayout((current) => ({ ...current, sidebar }))}
+            />
+          </>
         ) : null}
 
         <div className="main">
@@ -402,12 +492,27 @@ function Shell(): React.JSX.Element {
                   if (project.project) setQuickOpen(true)
                 }}
               />
+              {!problemsCollapsed ? (
+                <Splitter
+                  axis="y"
+                  label="Console height"
+                  value={layout.console}
+                  min={80}
+                  max={420}
+                  invert
+                  reset={DEFAULT_LAYOUT.console}
+                  onChange={(consoleHeight) =>
+                    setLayout((current) => ({ ...current, console: consoleHeight }))
+                  }
+                />
+              ) : null}
               <ProblemsPanel
                 project={project.project}
                 diagnostics={project.diagnostics}
                 status={project.status}
                 runtimeLog={project.runtimeLog}
                 collapsed={problemsCollapsed}
+                height={layout.console}
                 onToggle={() => setProblemsCollapsed((current) => !current)}
                 onReveal={project.revealDiagnostic}
               />
@@ -416,12 +521,26 @@ function Shell(): React.JSX.Element {
         </div>
 
         {aiOpen ? (
-          <AiPanel
-            snapshot={settings.snapshot}
-            module={activeModule}
-            diagnostics={activeDiagnostics}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
+          <>
+            <Splitter
+              axis="x"
+              label="AI Assistant width"
+              value={layout.ai}
+              min={280}
+              max={560}
+              invert
+              reset={DEFAULT_LAYOUT.ai}
+              onChange={(aiWidth) => setLayout((current) => ({ ...current, ai: aiWidth }))}
+            />
+            <div className="ai-wrap" style={{ width: layout.ai }}>
+              <AiPanel
+                snapshot={settings.snapshot}
+                module={activeModule}
+                diagnostics={activeDiagnostics}
+                onOpenSettings={() => setSettingsOpen(true)}
+              />
+            </div>
+          </>
         ) : null}
       </div>
 
@@ -447,6 +566,9 @@ function Shell(): React.JSX.Element {
         />
       ) : null}
       {manageOpen ? <ManageProjectDialog onClose={() => setManageOpen(false)} /> : null}
+      {healthOpen && project.project ? (
+        <ProjectHealthDialog onClose={() => setHealthOpen(false)} />
+      ) : null}
       {quickOpen && project.project ? (
         <QuickOpen
           project={project.project}
