@@ -4,7 +4,7 @@ A interface segue o vídeo de lançamento do VBACODE (`0_RoOfoGAwc`): titlebar d
 
 ## Estrutura
 
-- **Titlebar** `#0a0a0a`: menus `File`, `Edit`, `Selection`, `View`, wordmark `VBACODE` centrado. No canto superior direito: alternância Sol/Lua do tema, mostrar/ocultar AI Assistant e minimizar/maximizar/fechar. Preferences saiu da titlebar e continua na activity bar e em `View → Preferences…`.
+- **Titlebar** `#0a0a0a`: menus `File`, `Edit`, `Selection`, `View`, wordmark `VBACODE` centrado. No canto superior direito: alternância Sol/Lua do tema, mostrar/ocultar AI Assistant e minimizar/restaurar/fechar desenhados pelo renderer. A janela é frameless e **não usa `titleBarOverlay`**, para não duplicar os controlos nativos do Windows. Preferences saiu da titlebar e continua na activity bar e em `View → Preferences…`.
 - **Activity bar** `#171717`: Explorer, Find module, Project and versions, Library, Preferences.
 - **Explorer** `#171717`: raiz `VBAProject (nome)`, grupos colapsáveis (`Microsoft Excel Objects`, `Forms`, `Modules`, `Class Modules`, `Ribbon Customization`) com contagens, ícones coloridos, extensões, criação, importação e menu de contexto.
 - **Abas** 36 px: activa `#0c0c0c`, inactivas `#111111`; editor `#1e1e1e` com Monaco, minimapa e barra de estado do editor.

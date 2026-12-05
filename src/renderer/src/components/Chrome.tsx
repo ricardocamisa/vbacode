@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import {
-  Copy,
   Files,
   GitBranch,
   LayoutGrid,
@@ -106,6 +105,24 @@ function MenuButton({
         </div>
       ) : null}
     </div>
+  )
+}
+
+function RestoreIcon(): React.JSX.Element {
+  return (
+    <svg
+      width={12}
+      height={12}
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="square"
+      aria-hidden="true"
+    >
+      <rect x="1.25" y="4.25" width="6.5" height="6.5" />
+      <path d="M4.25 4.25V1.25h6.5v6.5h-3" />
+    </svg>
   )
 }
 
@@ -254,7 +271,7 @@ export function Titlebar(props: TitlebarProps): React.JSX.Element {
             aria-label={maximized ? 'Restore' : 'Maximize'}
             onClick={() => void window.api.window.toggleMaximize()}
           >
-            {maximized ? <Copy size={12} /> : <Square size={12} />}
+            {maximized ? <RestoreIcon /> : <Square size={12} />}
           </button>
           <button
             className="close"

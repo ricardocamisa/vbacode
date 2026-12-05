@@ -76,12 +76,9 @@ function createWindow(): void {
     minWidth: 980,
     minHeight: 640,
     show: false,
+    // Frameless com controlos próprios no renderer. Sem titleBarOverlay para
+    // evitar que o Windows desenhe botões nativos por cima dos personalizados.
     frame: false,
-    titleBarStyle: 'hidden',
-    titleBarOverlay:
-      process.platform === 'win32'
-        ? { color: '#00000000', symbolColor: '#ffffff', height: 40 }
-        : false,
     backgroundColor: '#0b0f0d',
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
