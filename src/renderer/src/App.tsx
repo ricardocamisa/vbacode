@@ -19,6 +19,7 @@ import { QuickOpen } from './components/QuickOpen'
 import { RunDialog } from './components/RunDialog'
 import { RibbonDesigner } from './components/RibbonDesigner'
 import { LibraryPanel } from './components/LibraryPanel'
+import { WebSurface } from './components/WebSurface'
 import { Splitter } from './components/Splitter'
 import { ProjectHealthDialog } from './components/ProjectHealthDialog'
 import { ProjectProvider, useProject, useProjectState } from './hooks/useProject'
@@ -463,7 +464,9 @@ function Shell(): React.JSX.Element {
         ) : null}
 
         <div className="main">
-          {view === 'ribbon' ? (
+          {view === 'web' ? (
+            <WebSurface modules={project.project?.modules ?? []} />
+          ) : view === 'ribbon' ? (
             <RibbonDesigner
               definition={project.ribbonDefinition}
               dirty={project.ribbonDirty}
@@ -482,6 +485,7 @@ function Shell(): React.JSX.Element {
                 diagnostics={project.diagnostics}
                 reveal={project.reveal}
                 settings={settings.snapshot.settings}
+                aiReady={settings.snapshot.providers.some((provider) => provider.hasKey)}
                 onSelect={project.setActive}
                 onCloseTab={project.closeTab}
                 onChange={project.updateContent}

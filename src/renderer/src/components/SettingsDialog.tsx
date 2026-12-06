@@ -24,6 +24,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
   const [maxTokens, setMaxTokens] = useState(settings.ai.maxTokens)
   const [quota, setQuota] = useState(settings.ai.monthlyQuotaTokens)
   const [cacheEnabled, setCacheEnabled] = useState(settings.ai.cacheEnabled)
+  const [inlineSuggestions, setInlineSuggestions] = useState(settings.ai.inlineSuggestions)
   const [apiKey, setApiKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -45,7 +46,8 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
           temperature,
           maxTokens,
           monthlyQuotaTokens: quota,
-          cacheEnabled
+          cacheEnabled,
+          inlineSuggestions
         }
       })
       setMessage('Preferências guardadas.')
@@ -251,6 +253,14 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
                     onChange={(event) => setCacheEnabled(event.target.checked)}
                   />
                   Reutilizar respostas idênticas (24 h)
+                </label>
+                <label className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={inlineSuggestions}
+                    onChange={(event) => setInlineSuggestions(event.target.checked)}
+                  />
+                  Sugestões inline ao escrever (Tab para aceitar)
                 </label>
                 <button
                   className="btn"

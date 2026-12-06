@@ -8,6 +8,7 @@ import {
   applyMonacoTheme,
   monaco,
   moduleUri,
+  setInlineAiState,
   setModuleContext,
   VBA_LANGUAGE_ID
 } from '../lib/monaco'
@@ -27,6 +28,7 @@ interface EditorAreaProps {
   diagnostics: Map<string, Diagnostic[]>
   reveal: { moduleId: string; line: number; column: number; nonce: number } | null
   settings: AppSettings
+  aiReady: boolean
   onSelect: (id: string) => void
   onCloseTab: (id: string) => void
   onChange: (id: string, content: string) => void
@@ -63,6 +65,10 @@ export function EditorArea(props: EditorAreaProps): React.JSX.Element {
   }, [props])
 
   useEffect(() => {
+    setInlineAiState({ enabled: props.settings.ai.inlineSuggestions, ready: props.aiReady })
+  }, [props.settings.ai.inlineSuggestions, props.aiReady])
+
+  useEffect(() => {
     if (!hostRef.current) return
     const editor = monaco.editor.create(hostRef.current, {
       model: null,
@@ -89,6 +95,7 @@ export function EditorArea(props: EditorAreaProps): React.JSX.Element {
       guides: { indentation: true, bracketPairs: false },
       stickyScroll: { enabled: false },
       suggest: { showWords: false, preview: true },
+      inlineSuggest: { enabled: true, showToolbar: 'onHover' },
       quickSuggestions: { other: true, comments: false, strings: false },
       formatOnPaste: false,
       formatOnType: false,

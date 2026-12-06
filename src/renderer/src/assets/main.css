@@ -137,6 +137,12 @@ button {
   padding-right: 6px;
 }
 
+/* O overlay nativo ocupa os três botões à direita (3 × 46 px). */
+.titlebar.native-window-controls .actions,
+.titlebar.native-window-controls .titlebar-actions {
+  padding-right: 144px;
+}
+
 .window-controls {
   display: flex;
   align-items: stretch;
@@ -3389,4 +3395,244 @@ body.resizing-y {
 
 :root[data-theme='light'] .health-overall.ok {
   color: #0f8a5f;
+}
+
+/* Web Surface — a surface versionada com o projecto, sem servidor. */
+.web-surface {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg);
+}
+
+.web-surface-toolbar {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.web-surface-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.web-surface-title strong {
+  font-weight: 600;
+}
+
+.web-surface-title span {
+  color: var(--text-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.web-surface-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.web-surface-state {
+  color: var(--text-muted);
+  font-size: 11px;
+  margin-right: 4px;
+}
+
+.web-surface-state.dirty {
+  color: var(--warning);
+}
+
+.web-tool-button {
+  height: 27px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.web-tool-button:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+.web-tool-button.primary {
+  border-color: rgba(52, 199, 141, 0.45);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.web-surface-meta {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.web-files {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+}
+
+.web-file {
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font: 11px/1 ui-monospace, "Cascadia Code", Consolas, monospace;
+  cursor: pointer;
+}
+
+.web-file:hover {
+  color: var(--text);
+}
+
+.web-file.active {
+  color: var(--text);
+  border-bottom-color: var(--primary);
+}
+
+.web-contract-count {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.web-surface-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.08fr);
+  gap: 1px;
+  min-height: 0;
+  background: var(--border);
+}
+
+.web-code-panel,
+.web-preview-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+}
+
+.web-panel-head {
+  height: 33px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 13px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 11px;
+  background: var(--panel-raised);
+}
+
+.web-panel-hint {
+  color: var(--text-muted);
+  font: 10px/1 ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+.web-code-wrap {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.web-gutter {
+  width: 46px;
+  flex: none;
+  overflow: hidden;
+  padding: 12px 9px 12px 0;
+  border-right: 1px solid var(--border);
+  color: var(--text-muted);
+  font: 12px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace;
+  text-align: right;
+  user-select: none;
+}
+
+.web-code {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  border: 0;
+  outline: 0;
+  padding: 12px 16px;
+  background: transparent;
+  color: var(--text);
+  font: 12px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+}
+
+.web-preview {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #0a0e0c;
+}
+
+.web-surface-footer {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.web-surface-footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.web-exported {
+  color: var(--primary);
+}
+
+@media (max-width: 900px) {
+  .web-surface-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(220px, 1fr) minmax(220px, 1fr);
+  }
+  .web-surface-state {
+    display: none;
+  }
 }

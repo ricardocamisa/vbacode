@@ -129,6 +129,8 @@ export interface AiSettings {
   monthlyQuotaTokens: number
   usedTokens: number
   cacheEnabled: boolean
+  /** Mostrar sugestões inline enquanto se escreve (BYOK). */
+  inlineSuggestions: boolean
 }
 
 export interface AiChatMessage {
@@ -150,6 +152,18 @@ export interface AiChunkEvent {
   done?: boolean
   error?: string
   usage?: { inputTokens: number; outputTokens: number; cached: boolean }
+}
+
+export interface AiInlineRequest {
+  requestId: string
+  prefix: string
+  suffix: string
+  moduleName: string
+}
+
+export interface AiInlineResult {
+  text: string
+  cached: boolean
 }
 
 export interface AppSettings {
@@ -214,8 +228,10 @@ export const IPC = {
   settingsSetKey: 'settings:set-key',
   settingsClearKey: 'settings:clear-key',
   aiChat: 'ai:chat',
+  aiInline: 'ai:inline',
   aiCancel: 'ai:cancel',
   aiChunk: 'ai:chunk',
   aiClearCache: 'ai:clear-cache',
-  appInfo: 'app:info'
+  appInfo: 'app:info',
+  appCopyText: 'app:copy-text'
 } as const

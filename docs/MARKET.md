@@ -68,7 +68,7 @@ de exportação.
 | Formulários `.frm`/`.frx` | Designer visual                       | Metadados lidos; designer binário preservado byte a byte, ainda não editável | Lacuna do vbacode      |
 | Execução/compilação VBE   | Não documentada publicamente          | Compilação e `Application.Run` reais no Excel, com timeout                   | Diferencial do vbacode |
 | Project Health            | Não observado na UI instalada         | Relatório com score, avisos, formulários e exportação `.md`                  | Diferencial do vbacode |
-| App builder / WebView2    | Sim (`Excel Apps BETA`, hosts `.xll`) | Não por desenho                                                              | Fora do DNA            |
+| App builder / WebView2    | Sim (`Excel Apps BETA`, hosts `.xll`) | Não copia o modelo; oferece **Web Surface** com contrato e preview isolado | Fatia diferente        |
 | Abrir em app externa      | `Open in App`                         | `Abrir no Excel` na janela Projecto                                          | Paridade               |
 | Wizard de projecto        | `New Project` com scaffold            | Abrir `.xlsm`/`.xlam`; sem wizard                                            | Lacuna menor           |
 | Callbacks automáticos     | Sim                                   | Sim, só para callbacks em falta                                              | Paridade parcial       |
@@ -88,6 +88,23 @@ O **Websheet** não entra nesta matriz porque joga outro jogo: entrega uma app
 HTML dentro de um `.xlsm`, com bridge e hot reload, e não um editor VBA. O
 `vbacode` não deve competir nesse eixo; deve conseguir abrir e verificar o
 resultado que o Websheet produz, sem o substituir.
+
+### 3.1 Web Surface — a fatia própria
+
+A resposta do `vbacode` ao WebView2 não é um “app builder” nem um host `.xll`.
+É uma **surface de autoria e contrato** dentro do editor:
+
+- HTML/CSS/JS versionados com o projecto, editados no mesmo layout;
+- preview isolado e offline, sem servidor, conta ou telemetria;
+- contrato explícito `vbacode.cell` / `vbacode.run` / `vbacode.toast`;
+- o preview nunca simula uma execução como se fosse real: devolve
+  `host: 'preview'` e diz que a execução pertence ao Excel;
+- exportação do HTML para entregar a qualquer host, incluindo um futuro
+  WebView2, sem ficar refém do formato de um fornecedor.
+
+Isto ocupa o espaço entre “editor VBA” e “app builder” sem diluir o DNA:
+o `vbacode` continua a ser o sítio onde o ficheiro é aberto, alterado,
+verificado e executado; a surface é uma camada adicional, não a fundação.
 
 ## 4. Público-alvo
 

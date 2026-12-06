@@ -31,7 +31,8 @@ const DEFAULTS: StoredSettings = {
     maxTokens: 2048,
     monthlyQuotaTokens: 200000,
     usedTokens: 0,
-    cacheEnabled: true
+    cacheEnabled: true,
+    inlineSuggestions: true
   },
   quotaMonth: currentMonth(),
   recent: []
@@ -164,6 +165,9 @@ export function updateSettings(update: SettingsUpdate): StoredSettings {
     }
     if (next.cacheEnabled !== undefined && typeof next.cacheEnabled !== 'boolean') {
       throw new Error('Cache inválido.')
+    }
+    if (next.inlineSuggestions !== undefined && typeof next.inlineSuggestions !== 'boolean') {
+      throw new Error('Sugestões inline inválidas.')
     }
     settings.ai = { ...settings.ai, ...next }
     const meta = PROVIDER_META[settings.ai.provider]

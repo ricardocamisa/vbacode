@@ -9,6 +9,7 @@ O projecto nasceu de um editor visual e foi reconstruído em torno de um motor p
 **Edição**
 
 - Editor Monaco com destaque de sintaxe VBA, indentação automática, numeração de linhas, pesquisa/substituição nativas, múltiplos separadores, undo/redo e minimapa.
+- **Intelligence ao digitar**: widget de sugestões, hover, assinatura, ir para definição e sugestões inline locais de fecho de blocos (`End If`, `End Sub`, `Next`, `Loop`, etc.), aceites com `Tab`; a IA inline é opcional (BYOK).
 - Autocompletar de palavras-chave, funções e constantes VBA, membros de objectos conhecidos (`Application`, `Range`, `Worksheet`, `Workbook`, `Dictionary`, `Recordset`, formulários) e símbolos públicos do projecto.
 - Ajuda de assinatura, ir para definição, localizar referências, hover, símbolos do documento, regiões dobráveis e formatação de documento/intervalo (`Shift+Alt+F`).
 - Diagnósticos locais: blocos não fechados, procedimentos aninhados, duplicações, `Option Explicit` em falta, variáveis não usadas, atribuições a constantes, sombreamento, strings não fechadas.
@@ -23,6 +24,18 @@ O projecto nasceu de um editor visual e foi reconstruído em torno de um motor p
 - Preservação de Ribbons externos com elementos não suportados; o designer avisa e não substitui o XML sem intenção.
 - Exportação `.xlam` a partir do livro `.xlsm`, com conversão de pacote OOXML, verificação pós-exportação e validação real no Excel.
 - Validação real: o separador criado foi aberto no Excel 16.0; o `.xlam` exportado abriu como suplemento com o mesmo separador. Evidência em [RIBBON](docs/RIBBON.md).
+
+**Web Surface**
+
+- Editor de `index.html`, `surface.css` e `surface.js` no mesmo layout, com
+  tabs, numeração de linhas e preview isolado em `iframe` sandbox.
+- Contrato de host `vbacode.cell.get/set`, `vbacode.run(macro)` e
+  `vbacode.toast`; no preview `run()` devolve `host: 'preview'` e nunca finge
+  executar macros.
+- Contrato TypeScript gerado a partir dos procedimentos públicos do projecto,
+  exportação do HTML e persistência em `localStorage`.
+- A surface é uma fatia própria, não um “app builder” WebView2: o `vbacode`
+  continua a ser o editor e o verificador do ficheiro; a surface é adicional.
 
 **Projectos VBA**
 
@@ -45,7 +58,7 @@ O projecto nasceu de um editor visual e foi reconstruído em torno de um motor p
 **Interface e confiança**
 
 - Explorer, AI Assistant e consola redimensionáveis (arrastar, setas ou duplo clique para repor), com tamanhos persistidos entre sessões.
-- Canto superior direito com alternância de tema, mostrar/ocultar AI Assistant e controlos de janela.
+- Canto superior direito com alternância de tema e mostrar/ocultar AI Assistant; no Windows, minimizar/maximizar/fechar são os controlos nativos do `titleBarOverlay`, sem duplicação.
 - **Abrir no Excel** na janela Projecto: abre o ficheiro em disco com a aplicação associada, sem passar pelo VBE.
 - **Project Health** (`View → Project Health…`, `Ctrl+Shift+H`): score de confiança do ficheiro, estrutura OVBA, gravação verificada, designers de formulário, assinatura, backups, análise local, avisos e runtime VBE; relatório Markdown copiável e exportável.
 
@@ -69,6 +82,17 @@ O projecto nasceu de um editor visual e foi reconstruído em torno de um motor p
 - Windows, macOS ou Linux para editar e gravar. A gravação de ficheiros Office não exige Office instalado.
 - Compilação e execução VBE exigem **Windows + Microsoft Excel**. A aplicação edita e analisa sem Office; a ponte VBE é opcional.
 - Para abrir projectos protegidos por palavra-passe, o Excel pode pedir credenciais; nesse caso a execução termina por timeout e deve ser feita no Excel.
+
+## Descarregar
+
+A primeira release pública é Windows x64, sem assinatura Authenticode:
+
+- [Release mais recente](https://github.com/ricardocamisa/vbacode/releases/latest)
+- [Notas desta versão](docs/RELEASE.md)
+- Instalador: `vbacode-1.1.0-setup.exe` + `SHA256SUMS.txt` na release.
+
+Enquanto não houver certificado, o SmartScreen pode mostrar “Editor
+desconhecido”. Verificar sempre o SHA-256 publicado.
 
 ## Instalação e execução
 

@@ -1,8 +1,10 @@
 /**
  * Monaco integration: VBA language, themes and language services.
- * Everything is local: no language server, no network, no AI.
+ * Everything is local: no language server and no mandatory network. AI is
+ * opt-in and only adds inline suggestions when a provider key is configured.
  */
 
+import 'monaco-editor/esm/vs/editor/editor.all.js'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import { loader } from '@monaco-editor/react'
@@ -16,6 +18,7 @@ import {
   signatureContext
 } from '../../../core/vba/analysis/analyzer'
 import { formatModule, formatRange } from '../../../core/vba/analysis/formatter'
+import { localInlineSuggestion } from '../../../core/vba/analysis/inline'
 import { parseModule, wordAt, positionAt, type ModuleAst } from '../../../core/vba/analysis/parser'
 import { VBA_FUNCTIONS, VBA_TYPE_NAMES } from '../../../core/vba/analysis/builtins'
 import { MODULE_KIND_LABEL, type ModuleKind } from '../../../core/vba/model'
@@ -143,6 +146,8 @@ monaco.editor.defineTheme('vba-dark', {
     'editorWidget.background': '#252526',
     'editorWidget.border': '#454545',
     'editorSuggestWidget.selectedBackground': '#04395E',
+    'editorGhostText.foreground': '#8B949E',
+    'editorGhostText.border': '#34C78D55',
     'editorBracketMatch.background': '#0064001A',
     'editorBracketMatch.border': '#888888',
     'minimap.background': '#1E1E1E'
@@ -167,7 +172,9 @@ monaco.editor.defineTheme('vba-light', {
     'editorLineNumber.activeForeground': '#0B216F',
     'editor.lineHighlightBackground': '#F3F3F3',
     'editor.selectionBackground': '#ADD6FF',
-    'editorCursor.foreground': '#000000'
+    'editorCursor.foreground': '#000000',
+    'editorGhostText.foreground': '#6E7781',
+    'editorGhostText.border': '#1F883D55'
   }
 })
 
@@ -269,6 +276,111 @@ const COMPLETION_KIND: Record<string, monaco.languages.CompletionItemKind> = {
   enum: monaco.languages.CompletionItemKind.Enum,
   field: monaco.languages.CompletionItemKind.Field
 }
+
+interface InlineAiState {
+  enabled: boolean
+  ready: boolean
+}
+
+let inlineAiState: InlineAiState = { enabled: false, ready: false }
+let lastInlineRequestAt = 0
+
+export function setInlineAiState(state: InlineAiState): void {
+  inlineAiState = state
+}
+
+function emptyInline(): monaco.languages.InlineCompletions {
+  return { items: [] }
+}
+
+monaco.languages.registerInlineCompletionsProvider(VBA_LANGUAGE_ID, {
+  debounceDelayMs: 700,
+  provideInlineCompletions(model, position, _context, token) {
+    if (token.isCancellationRequested) return emptyInline()
+    const source = model.getValue()
+    const offset = model.getOffsetAt(position)
+    const local = localInlineSuggestion(source, offset)
+    if (local) {
+      const endColumn = local.includes('\n')
+        ? model.getLineMaxColumn(position.lineNumber)
+        : position.column
+      return {
+        items: [
+          {
+            insertText: local,
+            range: new monaco.Range(
+              position.lineNumber,
+              position.column,
+              position.lineNumber,
+              endColumn
+            )
+          }
+        ]
+      }
+    }
+
+    if (!inlineAiState.enabled || !inlineAiState.ready) return emptyInline()
+    const line = model.getLineContent(position.lineNumber)
+    const before = line.slice(0, position.column - 1)
+    if (!before.trim() || before.trimStart().startsWith("'")) return emptyInline()
+    if (/^Attribute\s/i.test(before.trimStart())) return emptyInline()
+
+    const now = Date.now()
+    if (now - lastInlineRequestAt < 1200) return emptyInline()
+    lastInlineRequestAt = now
+
+    const lineEnd = position.column >= model.getLineMaxColumn(position.lineNumber)
+    const prefix = source.slice(Math.max(0, offset - 2200), offset)
+    const suffix = source.slice(offset, offset + 1600)
+    const moduleName = decodeURIComponent(model.uri.path.replace(/^\//, ''))
+    const requestId = crypto.randomUUID()
+
+    return new Promise<monaco.languages.InlineCompletions>((resolve) => {
+      let settled = false
+      const finish = (text: string): void => {
+        if (settled) return
+        settled = true
+        const insertText = text.trimEnd()
+        if (!insertText || token.isCancellationRequested) {
+          resolve(emptyInline())
+          return
+        }
+        if (insertText.includes('\n') && !lineEnd) {
+          resolve(emptyInline())
+          return
+        }
+        const endColumn = insertText.includes('\n')
+          ? model.getLineMaxColumn(position.lineNumber)
+          : position.column
+        resolve({
+          items: [
+            {
+              insertText,
+              range: new monaco.Range(
+                position.lineNumber,
+                position.column,
+                position.lineNumber,
+                endColumn
+              )
+            }
+          ]
+        })
+      }
+      const cancellation = token.onCancellationRequested(() => {
+        void window.api.ai.cancel(requestId)
+        finish('')
+      })
+      void window.api.ai
+        .inline({ requestId, prefix, suffix, moduleName })
+        .then((result) => finish(result.text))
+        .catch(() => finish(''))
+        .finally(() => cancellation.dispose())
+    })
+  },
+  disposeInlineCompletions() {
+    // A cancelização é tratada pelo token do Monaco.
+  }
+})
 
 monaco.languages.registerCompletionItemProvider(VBA_LANGUAGE_ID, {
   triggerCharacters: ['.', '$'],

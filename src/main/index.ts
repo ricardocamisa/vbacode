@@ -1,5 +1,6 @@
 import {
   app,
+  clipboard,
   shell,
   BrowserWindow,
   ipcMain,
@@ -14,6 +15,7 @@ import icon from '../../resources/icon.png?asset'
 import {
   IPC,
   type AiChatRequest,
+  type AiInlineRequest,
   type ExportModuleRequest,
   type SaveProjectRequest,
   type SettingsUpdate,
@@ -32,7 +34,7 @@ import {
   restoreBackup,
   saveProject
 } from './services/projects'
-import { cancel, clearCache, streamChat } from './services/ai'
+import { cancel, clearCache, completeInline, streamChat } from './services/ai'
 import { vbeRun, vbeStatus } from './services/vbe'
 import { currentProjectInfo } from './services/projects'
 import { recentProjects, setApiKey, snapshot, updateSettings } from './services/settings'
@@ -76,9 +78,14 @@ function createWindow(): void {
     minWidth: 980,
     minHeight: 640,
     show: false,
-    // Frameless com controlos próprios no renderer. Sem titleBarOverlay para
-    // evitar que o Windows desenhe botões nativos por cima dos personalizados.
+    // Frameless titlebar com controlos nativos do Windows. O renderer só
+    // desenha os botões em plataformas onde o overlay não existe.
     frame: false,
+    titleBarStyle: 'hidden',
+    titleBarOverlay:
+      process.platform === 'win32'
+        ? { color: '#00000000', symbolColor: '#ffffff', height: 44 }
+        : false,
     backgroundColor: '#0b0f0d',
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -167,7 +174,7 @@ function registerWindowIpc(): void {
       win.setTitleBarOverlay({
         color: '#00000000',
         symbolColor: mode === 'dark' ? '#ffffff' : '#000000',
-        height: 40
+        height: 44
       })
     }
   })
@@ -316,6 +323,13 @@ function registerAppIpc(): void {
     )
     return { accepted: true }
   })
+  ipcMain.handle(IPC.aiInline, (event, request: AiInlineRequest) => {
+    assertTrustedSender(event)
+    if (!request || typeof request !== 'object' || Array.isArray(request)) {
+      throw new Error('Pedido de sugestão inválido.')
+    }
+    return completeInline(request)
+  })
   ipcMain.handle(IPC.aiCancel, (event, requestId: string) => {
     assertTrustedSender(event)
     if (typeof requestId !== 'string' || requestId.length > 128) throw new Error('Pedido inválido.')
@@ -335,6 +349,11 @@ function registerAppIpc(): void {
       platform: process.platform,
       project: currentProjectInfo()
     }
+  })
+  ipcMain.handle(IPC.appCopyText, (event, text: string) => {
+    assertTrustedSender(event)
+    if (typeof text !== 'string' || text.length > 64_000) throw new Error('Texto inválido.')
+    clipboard.writeText(text)
   })
 }
 

@@ -1,6 +1,8 @@
 import {
   AiChatRequest,
   AiChunkEvent,
+  AiInlineRequest,
+  AiInlineResult,
   BackupInfo,
   ExportAddinResult,
   ExportModuleRequest,
@@ -57,6 +59,7 @@ interface RendererApi {
   }
   ai: {
     chat: (request: AiChatRequest) => Promise<{ accepted: boolean }>
+    inline: (request: AiInlineRequest) => Promise<AiInlineResult>
     cancel: (requestId: string) => Promise<boolean>
     clearCache: () => Promise<number>
     onChunk: (callback: (event: AiChunkEvent) => void) => () => void
@@ -70,6 +73,7 @@ interface RendererApi {
       platform: string
       project: { path: string; modules: number } | null
     }>
+    copyText: (text: string) => Promise<void>
   }
   platform: string
 }

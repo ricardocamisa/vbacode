@@ -22,6 +22,22 @@ Core VBA (sem Electron, sem UI)
 
 O `core` é testável fora do Electron. O renderer nunca importa `fs`, `electron` ou chaves; apenas o contrato em `src/shared/api.ts`.
 
+## Web Surface
+
+A Web Surface vive inteiramente no renderer, mas sem privilégios de Node:
+
+- `WebSurface.tsx` compõe `index.html` + `surface.css` + `surface.js` num
+  documento `srcdoc`;
+- o preview corre num `iframe` com `sandbox="allow-scripts"` e sem rede;
+- a CSP do renderer usa um nonce estável apenas para os scripts do preview;
+  o script externo da aplicação continua limitado a `'self'`;
+- o contrato `vbacode.cell/get/set`, `run()` e `toast()` é injetado antes do
+  código do utilizador;
+- `run()` devolve `host: 'preview'` e nunca chama IPC de execução;
+- copiar o contrato usa um canal IPC mínimo (`app:copy-text`), não a permissão
+  de clipboard do Chromium;
+- exportar HTML reutiliza o `modules:export` já validado, com filtro `.html`.
+
 ## Modelo de dados
 
 `VbaModule` guarda identidade lógica (`id`, `name`, `streamName`, `kind`), conteúdo sem linhas `Attribute`, atributos originais, code page e localização do stream (`sourceStreamPath`, `textOffset`). `VbaProject` reúne módulos, nome, code page, workbook e avisos. Isto permite distinguir **módulo lógico** de **stream OLE** — condição necessária para renomear, criar e eliminar sem perder o resto do ficheiro.

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Files,
   GitBranch,
+  Globe2,
   LayoutGrid,
   Minus,
   Moon,
@@ -14,7 +15,7 @@ import {
   X
 } from 'lucide-react'
 
-export type ShellView = 'files' | 'library' | 'ribbon'
+export type ShellView = 'files' | 'library' | 'ribbon' | 'web'
 
 interface MenuAction {
   label: string
@@ -127,10 +128,14 @@ function RestoreIcon(): React.JSX.Element {
 }
 
 export function Titlebar(props: TitlebarProps): React.JSX.Element {
+  const nativeControls = window.api.platform === 'win32'
   const [maximized, setMaximized] = useState(false)
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null)
 
-  useEffect(() => window.api.window.subscribeWindowState(setMaximized), [])
+  useEffect(() => {
+    if (nativeControls) return
+    return window.api.window.subscribeWindowState(setMaximized)
+  }, [nativeControls])
 
   useEffect(() => {
     if (!openMenu) return
@@ -197,7 +202,7 @@ export function Titlebar(props: TitlebarProps): React.JSX.Element {
   ]
 
   return (
-    <header className="titlebar">
+    <header className={`titlebar ${nativeControls ? 'native-window-controls' : ''}`}>
       <div className="titlebar-menu">
         <MenuButton
           label="File"
@@ -258,30 +263,32 @@ export function Titlebar(props: TitlebarProps): React.JSX.Element {
         >
           {props.aiOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
         </button>
-        <div className="window-controls">
-          <button
-            title="Minimize"
-            aria-label="Minimize"
-            onClick={() => void window.api.window.minimize()}
-          >
-            <Minus size={14} />
-          </button>
-          <button
-            title={maximized ? 'Restore' : 'Maximize'}
-            aria-label={maximized ? 'Restore' : 'Maximize'}
-            onClick={() => void window.api.window.toggleMaximize()}
-          >
-            {maximized ? <RestoreIcon /> : <Square size={12} />}
-          </button>
-          <button
-            className="close"
-            title="Close"
-            aria-label="Close"
-            onClick={() => void window.api.window.close()}
-          >
-            <X size={15} />
-          </button>
-        </div>
+        {nativeControls ? null : (
+          <div className="window-controls">
+            <button
+              title="Minimize"
+              aria-label="Minimize"
+              onClick={() => void window.api.window.minimize()}
+            >
+              <Minus size={14} />
+            </button>
+            <button
+              title={maximized ? 'Restore' : 'Maximize'}
+              aria-label={maximized ? 'Restore' : 'Maximize'}
+              onClick={() => void window.api.window.toggleMaximize()}
+            >
+              {maximized ? <RestoreIcon /> : <Square size={12} />}
+            </button>
+            <button
+              className="close"
+              title="Close"
+              aria-label="Close"
+              onClick={() => void window.api.window.close()}
+            >
+              <X size={15} />
+            </button>
+          </div>
+        )}
       </div>
     </header>
   )
@@ -320,6 +327,13 @@ export function ActivityBar(props: ActivityBarProps): React.JSX.Element {
             {props.problemCount > 99 ? '99+' : props.problemCount}
           </span>
         ) : null}
+      </button>
+      <button
+        className={`activity-item ${props.view === 'web' ? 'active' : ''}`}
+        title="Web Surface"
+        onClick={() => props.onSelect('web')}
+      >
+        <Globe2 size={19} />
       </button>
       <button
         className={`activity-item ${props.view === 'library' ? 'active' : ''}`}

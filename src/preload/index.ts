@@ -3,6 +3,8 @@ import {
   IPC,
   type AiChatRequest,
   type AiChunkEvent,
+  type AiInlineRequest,
+  type AiInlineResult,
   type BackupInfo,
   type ExportModuleRequest,
   type ExportAddinResult,
@@ -73,6 +75,8 @@ const api = {
   ai: {
     chat: (request: AiChatRequest): Promise<{ accepted: boolean }> =>
       ipcRenderer.invoke(IPC.aiChat, request),
+    inline: (request: AiInlineRequest): Promise<AiInlineResult> =>
+      ipcRenderer.invoke(IPC.aiInline, request),
     cancel: (requestId: string): Promise<boolean> => ipcRenderer.invoke(IPC.aiCancel, requestId),
     clearCache: (): Promise<number> => ipcRenderer.invoke(IPC.aiClearCache),
     onChunk: (callback: (event: AiChunkEvent) => void): (() => void) => {
@@ -89,7 +93,8 @@ const api = {
       node: string
       platform: string
       project: { path: string; modules: number } | null
-    }> => ipcRenderer.invoke(IPC.appInfo)
+    }> => ipcRenderer.invoke(IPC.appInfo),
+    copyText: (text: string): Promise<void> => ipcRenderer.invoke(IPC.appCopyText, text)
   },
   platform: process.platform
 }

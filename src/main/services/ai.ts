@@ -10,7 +10,13 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import type { AiChatMessage, AiChatRequest, AiProviderId } from '../../shared/api'
+import type {
+  AiChatMessage,
+  AiChatRequest,
+  AiInlineRequest,
+  AiInlineResult,
+  AiProviderId
+} from '../../shared/api'
 import { aiSettings, consumeTokens, getApiKey, quotaExceeded, usedTokens } from './settings'
 
 interface CacheEntry {
@@ -148,6 +154,16 @@ Regras absolutas:
 6. Quando devolves código, usa um único bloco com a etiqueta vba e código completo e executável, não fragmentos com "...".
 7. Explica o que mudaste e os riscos ou limitações relevantes.`
 
+const INLINE_SYSTEM_PROMPT = `És um motor de autocomplete para código VBA. Recebes o código antes e depois do cursor.
+
+Regras absolutas:
+1. Devolve APENAS os caracteres exactos a inserir na posição do cursor. Sem explicações, sem saudações, sem comentários e sem blocos Markdown.
+2. Não repitas o código que já está antes do cursor.
+3. Se não tiveres confiança suficiente, devolve uma resposta vazia.
+4. No máximo duas linhas. Preserva a indentação da linha actual.
+5. Não inventes membros, APIs ou nomes que não apareçam no contexto.
+6. Escreve em VBA válido e não envolvas a resposta em cercas de código.`
+
 export interface ChatContext {
   settings: ReturnType<typeof aiSettings>
   provider: AiProviderId
@@ -157,7 +173,7 @@ export interface ChatContext {
   messages: AiChatMessage[]
 }
 
-export function prepare(request: AiChatRequest): ChatContext {
+export function prepare(request: AiChatRequest, systemPrompt = SYSTEM_PROMPT): ChatContext {
   validateRequestMessages(request)
   const settings = aiSettings()
   const provider = settings.provider
@@ -178,10 +194,7 @@ export function prepare(request: AiChatRequest): ChatContext {
     )
   }
   const baseUrl = provider === 'custom' ? normalizeCustomBaseUrl(settings.baseUrl) : ''
-  const messages: AiChatMessage[] = [
-    { role: 'system', content: SYSTEM_PROMPT },
-    ...request.messages
-  ]
+  const messages: AiChatMessage[] = [{ role: 'system', content: systemPrompt }, ...request.messages]
   if (request.context && request.context.trim()) {
     messages.push({
       role: 'user',
@@ -202,7 +215,8 @@ export async function streamChat(
   request: AiChatRequest,
   onDelta: (delta: string) => void,
   onDone: (usage: { inputTokens: number; outputTokens: number; cached: boolean }) => void,
-  onError: (message: string) => void
+  onError: (message: string) => void,
+  systemPrompt = SYSTEM_PROMPT
 ): Promise<void> {
   if (controllers.size >= MAX_CONCURRENT_REQUESTS || controllers.has(request.requestId)) {
     onError('Demasiados pedidos de IA simultâneos ou identificador repetido.')
@@ -212,7 +226,7 @@ export async function streamChat(
   controllers.set(request.requestId, controller)
   let context: ChatContext
   try {
-    context = prepare(request)
+    context = prepare(request, systemPrompt)
   } catch (error) {
     controllers.delete(request.requestId)
     onError(error instanceof Error ? error.message : 'Falha ao preparar o pedido de IA.')
@@ -273,6 +287,81 @@ export async function streamChat(
 
 function estimateTokens(value: string): number {
   return Math.max(1, Math.round(value.length / 4))
+}
+
+function cleanInlineText(value: string): string {
+  let text = value
+  text = text.replace(/^\s*```[a-zA-Z0-9_-]*[ \t]*\r?\n?/, '')
+  text = text.replace(/\r?\n?```\s*$/, '')
+  text = text.replace(/^`+|`+$/g, '').trimEnd()
+  if (!text.trim()) return ''
+  if (text.length > 600) return ''
+  if (text.split('\n').length > 4) return ''
+  if (/^(?:aqui|claro|certamente|sure|certainly|the completion|a sugestão|segue)\b/i.test(text)) {
+    return ''
+  }
+  return text
+}
+
+export function completeInline(request: AiInlineRequest): Promise<AiInlineResult> {
+  if (typeof request.requestId !== 'string' || request.requestId.length > 128) {
+    return Promise.reject(new Error('Identificador de sugestão inválido.'))
+  }
+  if (typeof request.prefix !== 'string' || typeof request.suffix !== 'string') {
+    return Promise.reject(new Error('Contexto de sugestão inválido.'))
+  }
+  if (request.prefix.length > 6000 || request.suffix.length > 6000) {
+    return Promise.reject(new Error('Contexto de sugestão demasiado grande.'))
+  }
+  if (typeof request.moduleName !== 'string' || request.moduleName.length > 128) {
+    return Promise.reject(new Error('Nome de módulo inválido.'))
+  }
+
+  const prefix = request.prefix.slice(-2200)
+  const suffix = request.suffix.slice(0, 1600)
+  const prompt = `Módulo: ${request.moduleName || 'desconhecido'}
+
+Código antes do cursor:
+${prefix}
+<CURSOR>
+${suffix}
+
+Completa o código na posição <CURSOR>. Devolve apenas o texto a inserir, sem repetir o que já está escrito.`
+
+  return new Promise<AiInlineResult>((resolve, reject) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let text = ''
+    const finish = (result: AiInlineResult): void => {
+      if (settled) return
+      settled = true
+      if (timer) clearTimeout(timer)
+      resolve(result)
+    }
+    const fail = (message: string): void => {
+      if (settled) return
+      settled = true
+      if (timer) clearTimeout(timer)
+      reject(new Error(message))
+    }
+    timer = setTimeout(() => {
+      cancel(request.requestId)
+      fail('A sugestão de IA excedeu o tempo limite.')
+    }, 20000)
+
+    void streamChat(
+      {
+        requestId: request.requestId,
+        messages: [{ role: 'user', content: prompt }]
+      },
+      (delta) => {
+        text += delta
+      },
+      (usage) => finish({ text: cleanInlineText(text), cached: usage.cached }),
+      fail,
+      INLINE_SYSTEM_PROMPT
+    )
+  })
 }
 
 async function readSse(
