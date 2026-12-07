@@ -6,10 +6,9 @@ import {
   LayoutGrid,
   Minus,
   Moon,
-  PanelRightClose,
-  PanelRightOpen,
   Search,
   Settings,
+  Sparkles,
   Square,
   Sun,
   X
@@ -43,6 +42,7 @@ interface TitlebarProps {
   onShowView: (view: ShellView) => void
   onToggleConsole: () => void
   onQuickOpen: () => void
+  onCommandPalette: () => void
   onRunMacro: () => void
 }
 
@@ -165,7 +165,9 @@ export function Titlebar(props: TitlebarProps): React.JSX.Element {
     { label: 'Undo', shortcut: 'Ctrl+Z', run: () => sendEditorCommand('undo') },
     { label: 'Redo', shortcut: 'Ctrl+Y', run: () => sendEditorCommand('redo') },
     { label: '-' },
+    { label: 'Command Palette…', shortcut: 'Ctrl+Shift+P', run: props.onCommandPalette },
     { label: 'Find Module…', shortcut: 'Ctrl+P', run: props.onQuickOpen },
+    { label: 'Find in Project…', shortcut: 'Ctrl+Shift+F', run: props.onQuickOpen },
     { label: 'Format Document', shortcut: 'Shift+Alt+F', run: () => sendEditorCommand('format') }
   ]
 
@@ -244,7 +246,9 @@ export function Titlebar(props: TitlebarProps): React.JSX.Element {
 
       <div className="titlebar-actions">
         {props.dirtyCount > 0 ? (
-          <span className="dirty-indicator">{props.dirtyCount} unsaved</span>
+          <span className="dirty-indicator" title={`${props.dirtyCount} módulos por guardar`}>
+            {props.dirtyCount} por guardar
+          </span>
         ) : null}
         <button
           className="icon-btn titlebar-icon"
@@ -261,7 +265,7 @@ export function Titlebar(props: TitlebarProps): React.JSX.Element {
           aria-pressed={props.aiOpen}
           onClick={props.onToggleAi}
         >
-          {props.aiOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
+          <Sparkles size={17} />
         </button>
         {nativeControls ? null : (
           <div className="window-controls">
@@ -296,6 +300,7 @@ export function Titlebar(props: TitlebarProps): React.JSX.Element {
 
 interface ActivityBarProps {
   view: ShellView
+  hasProject: boolean
   problemCount: number
   onSelect: (view: ShellView) => void
   onSearch: () => void
@@ -306,28 +311,32 @@ interface ActivityBarProps {
 export function ActivityBar(props: ActivityBarProps): React.JSX.Element {
   return (
     <aside className="activitybar">
-      <button
-        className={`activity-item ${props.view === 'files' ? 'active' : ''}`}
-        title="Explorer"
-        onClick={() => props.onSelect('files')}
-      >
-        <Files size={19} />
-      </button>
-      <button className="activity-item" title="Find module" onClick={props.onSearch}>
-        <Search size={19} />
-      </button>
-      <button
-        className="activity-item"
-        title="Project and versions"
-        onClick={props.onManageProject}
-      >
-        <GitBranch size={19} />
-        {props.problemCount > 0 ? (
-          <span className="activity-badge" title={`${props.problemCount} problems`}>
-            {props.problemCount > 99 ? '99+' : props.problemCount}
-          </span>
-        ) : null}
-      </button>
+      {props.hasProject ? (
+        <>
+          <button
+            className={`activity-item ${props.view === 'files' ? 'active' : ''}`}
+            title="Explorer"
+            onClick={() => props.onSelect('files')}
+          >
+            <Files size={19} />
+          </button>
+          <button className="activity-item" title="Find module" onClick={props.onSearch}>
+            <Search size={19} />
+          </button>
+          <button
+            className="activity-item"
+            title="Project and versions"
+            onClick={props.onManageProject}
+          >
+            <GitBranch size={19} />
+            {props.problemCount > 0 ? (
+              <span className="activity-badge" title={`${props.problemCount} problems`}>
+                {props.problemCount > 99 ? '99+' : props.problemCount}
+              </span>
+            ) : null}
+          </button>
+        </>
+      ) : null}
       <button
         className={`activity-item ${props.view === 'web' ? 'active' : ''}`}
         title="Web Surface"
@@ -335,13 +344,15 @@ export function ActivityBar(props: ActivityBarProps): React.JSX.Element {
       >
         <Globe2 size={19} />
       </button>
-      <button
-        className={`activity-item ${props.view === 'library' ? 'active' : ''}`}
-        title="Library"
-        onClick={() => props.onSelect('library')}
-      >
-        <LayoutGrid size={19} />
-      </button>
+      {props.hasProject ? (
+        <button
+          className={`activity-item ${props.view === 'library' ? 'active' : ''}`}
+          title="Library"
+          onClick={() => props.onSelect('library')}
+        >
+          <LayoutGrid size={19} />
+        </button>
+      ) : null}
       <div className="spacer" />
       <button className="activity-item bottom" title="Preferences" onClick={props.onOpenSettings}>
         <Settings size={19} />

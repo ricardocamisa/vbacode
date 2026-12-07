@@ -16,6 +16,13 @@ interface StatusBarProps {
   status: string
 }
 
+const STATUS_LABEL: Record<string, string> = {
+  empty: '',
+  loading: 'a carregar…',
+  ready: 'pronto',
+  error: 'erro'
+}
+
 export function StatusBar(props: StatusBarProps): React.JSX.Element {
   const errors = Array.from(props.diagnostics.values()).reduce(
     (count, list) => count + list.filter((item) => item.severity === 'error').length,
@@ -25,6 +32,7 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     (count, list) => count + list.filter((item) => item.severity === 'warning').length,
     0
   )
+  const statusLabel = STATUS_LABEL[props.status] ?? props.status
   return (
     <footer className="statusbar">
       <span>{props.project ? `${props.project.modules.length} módulos` : 'Sem projecto'}</span>
@@ -34,9 +42,16 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
           {props.activeName} · {props.activeKind ? MODULE_KIND_LABEL[props.activeKind] : ''}
         </span>
       ) : null}
-      <span>
-        Ln {props.cursor.line}, Col {props.cursor.column}
-      </span>
+      {props.project ? (
+        <span>
+          Ln {props.cursor.line}, Col {props.cursor.column}
+        </span>
+      ) : null}
+      {statusLabel ? (
+        <span className="status-message" title={props.status}>
+          {statusLabel}
+        </span>
+      ) : null}
       <div className="spacer" />
       {props.analysisMs !== null ? <span>análise {props.analysisMs} ms</span> : null}
       {props.readMs !== null ? <span>leitura {props.readMs} ms</span> : null}

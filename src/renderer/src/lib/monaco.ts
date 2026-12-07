@@ -4,7 +4,7 @@
  * opt-in and only adds inline suggestions when a provider key is configured.
  */
 
-import 'monaco-editor/esm/vs/editor/editor.all.js'
+import './monacoContributions'
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import EditorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import { loader } from '@monaco-editor/react'
@@ -197,10 +197,15 @@ interface ProjectSymbol {
 }
 
 let projectSymbolCache: ProjectSymbol[] | null = null
+const moduleSymbolCache = new Map<string, { content: string; symbols: ProjectSymbol[] }>()
 
 export function setModuleContext(entries: ModuleContextEntry[]): void {
   moduleContext = entries
   projectSymbolCache = null
+  const live = new Set(entries.map((entry) => entry.id))
+  for (const id of moduleSymbolCache.keys()) {
+    if (!live.has(id)) moduleSymbolCache.delete(id)
+  }
 }
 
 export function moduleUri(id: string): monaco.Uri {
@@ -236,28 +241,37 @@ function projectSymbols(): ProjectSymbol[] {
   const symbols: ProjectSymbol[] = []
   for (const entry of moduleContext) {
     if (entry.content === undefined) continue
-    const ast = astForContent(entry.content)
-    for (const symbol of ast.symbols) {
-      if (symbol.scope !== 'module' || !symbol.isPublic) continue
-      if (!['procedure', 'function', 'type', 'enum', 'constant', 'variable'].includes(symbol.kind))
-        continue
-      symbols.push({
-        label: symbol.name,
-        kind:
-          symbol.kind === 'procedure'
-            ? 'procedure'
-            : symbol.kind === 'function'
-              ? 'function'
-              : symbol.kind === 'type'
-                ? 'type'
-                : symbol.kind === 'enum'
-                  ? 'enum'
-                  : symbol.kind === 'constant'
-                    ? 'constant'
-                    : 'variable',
-        detail: symbol.typeName ?? `${MODULE_KIND_BADGE[entry.kind]} • ${entry.name}`
-      })
+    let cached = moduleSymbolCache.get(entry.id)
+    if (!cached || cached.content !== entry.content) {
+      const ast = astForContent(entry.content)
+      const collected: ProjectSymbol[] = []
+      for (const symbol of ast.symbols) {
+        if (symbol.scope !== 'module' || !symbol.isPublic) continue
+        if (
+          !['procedure', 'function', 'type', 'enum', 'constant', 'variable'].includes(symbol.kind)
+        )
+          continue
+        collected.push({
+          label: symbol.name,
+          kind:
+            symbol.kind === 'procedure'
+              ? 'procedure'
+              : symbol.kind === 'function'
+                ? 'function'
+                : symbol.kind === 'type'
+                  ? 'type'
+                  : symbol.kind === 'enum'
+                    ? 'enum'
+                    : symbol.kind === 'constant'
+                      ? 'constant'
+                      : 'variable',
+          detail: symbol.typeName ?? `${MODULE_KIND_BADGE[entry.kind]} • ${entry.name}`
+        })
+      }
+      cached = { content: entry.content, symbols: collected }
+      moduleSymbolCache.set(entry.id, cached)
     }
+    symbols.push(...cached.symbols)
   }
   projectSymbolCache = symbols
   return symbols

@@ -271,6 +271,12 @@ export function EditorArea(props: EditorAreaProps): React.JSX.Element {
               key={module.id}
               className={`tab ${props.activeId === module.id ? 'active' : ''}`}
               onClick={() => props.onSelect(module.id)}
+              onAuxClick={(event) => {
+                if (event.button === 1) {
+                  event.preventDefault()
+                  props.onCloseTab(module.id)
+                }
+              }}
               role="tab"
               tabIndex={0}
               onKeyDown={(event) => {
@@ -280,24 +286,28 @@ export function EditorArea(props: EditorAreaProps): React.JSX.Element {
               <span className={`file-icon ${module.kind}`}>{KIND_ICON[module.kind]}</span>
               <span className="tab-name">{moduleDisplayName(module)}</span>
               {props.dirty.has(module.id) ? (
-                <span className="dot" title="Unsaved changes" />
-              ) : (
-                <span
-                  className="close"
-                  role="button"
-                  tabIndex={0}
-                  title="Close"
-                  onClick={(event) => {
+                <span className="dot" title="Alterações por guardar" />
+              ) : null}
+              <span
+                className="close"
+                role="button"
+                tabIndex={0}
+                title="Fechar aba"
+                aria-label={`Fechar ${moduleDisplayName(module)}`}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  props.onCloseTab(module.id)
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
                     event.stopPropagation()
                     props.onCloseTab(module.id)
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') props.onCloseTab(module.id)
-                  }}
-                >
-                  <X size={12} />
-                </span>
-              )}
+                  }
+                }}
+              >
+                <X size={12} />
+              </span>
             </div>
           ))}
         </div>

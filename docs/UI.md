@@ -24,8 +24,14 @@ A interface segue o vídeo de lançamento do VBACODE (`0_RoOfoGAwc`): titlebar d
 - `Project Health` é uma adição funcional e o principal diferencial de confiança; não existe no vídeo.
 - A consola não inventa um separador `VBA Extraction`; mostra `Output`/`Problems` reais.
 - O painel de IA não usa as marcas Antigravity/Gemini mostradas no vídeo; mantém `VBACODE AI` e BYOK.
-- Não há status bar inferior, tal como no vídeo.
+- A status bar inferior é uma adição funcional (módulos, code page, posição,
+  tempos, erros e estado de gravação); no vídeo não existe.
+- A Welcome screen, a command palette e a pesquisa global são adições
+  funcionais que mantêm a mesma linguagem visual do editor.
 
 ## Validação
 
-Capturas de 2026-12-07: titlebar nativa única no Windows, Web Surface com preview funcional e toast de `run()` em modo preview, inteligência inline com ghost text `End If` no fixture. `npm run typecheck`, ESLint, 57 testes e `npm run build` passam.
+Capturas de 2026-12-07: Welcome limpo sem Explorer, editor com abas e barra de
+estado, command palette com 15 comandos, Web Surface v0.2 com split e preview,
+e `If True Then` → ghost text `End If` aceite com `Tab`. `npm run typecheck`,
+ESLint, **63 testes** e `npm run build` passam.

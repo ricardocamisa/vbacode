@@ -89,7 +89,7 @@ A primeira release pública é Windows x64, sem assinatura Authenticode:
 
 - [Release mais recente](https://github.com/ricardocamisa/vbacode/releases/latest)
 - [Notas desta versão](docs/RELEASE.md)
-- Instalador: `vbacode-1.1.0-setup.exe` + `SHA256SUMS.txt` na release.
+- Instalador: `vbacode-1.2.0-setup.exe` + `SHA256SUMS.txt` na release.
 
 Enquanto não houver certificado, o SmartScreen pode mostrar “Editor
 desconhecido”. Verificar sempre o SHA-256 publicado.

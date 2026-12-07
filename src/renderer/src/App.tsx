@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   FolderOpen,
   Save,
@@ -11,15 +11,17 @@ import {
 } from 'lucide-react'
 import { ActivityBar, Titlebar, type ShellView } from './components/Chrome'
 import { ProjectTree } from './components/ProjectTree'
-import { EditorArea } from './components/EditorArea'
 import { ProblemsPanel } from './components/ProblemsPanel'
 import { AiPanel } from './components/AiPanel'
 import { SettingsDialog } from './components/SettingsDialog'
 import { QuickOpen } from './components/QuickOpen'
+import { CommandPalette, type CommandAction } from './components/CommandPalette'
 import { RunDialog } from './components/RunDialog'
 import { RibbonDesigner } from './components/RibbonDesigner'
 import { LibraryPanel } from './components/LibraryPanel'
 import { WebSurface } from './components/WebSurface'
+import { Welcome } from './components/Welcome'
+import { StatusBar } from './components/StatusBar'
 import { Splitter } from './components/Splitter'
 import { ProjectHealthDialog } from './components/ProjectHealthDialog'
 import { ProjectProvider, useProject, useProjectState } from './hooks/useProject'
@@ -27,6 +29,10 @@ import { SettingsProvider, useSettings, useSettingsState } from './hooks/useSett
 import type { BackupInfo, RecentProject } from '../../shared/api'
 import { exportModuleText, moduleFileName } from '../../core/vba/project'
 import { applyTemplatePlaceholders, type LibraryEntry } from '../../core/vba/library'
+
+const EditorArea = lazy(() =>
+  import('./components/EditorArea').then((module) => ({ default: module.EditorArea }))
+)
 
 const LAYOUT_KEY = 'vbacode.layout.v1'
 
@@ -250,6 +256,7 @@ function Shell(): React.JSX.Element {
   const [healthOpen, setHealthOpen] = useState(false)
   const [layout, setLayout] = useState<LayoutState>(readLayout)
   const [quickOpen, setQuickOpen] = useState(false)
+  const [commandOpen, setCommandOpen] = useState(false)
   const [runOpen, setRunOpen] = useState(false)
   const [problemsCollapsed, setProblemsCollapsed] = useState(false)
   const [cursor, setCursor] = useState({ line: 1, column: 1 })
@@ -314,6 +321,26 @@ function Shell(): React.JSX.Element {
     )
   }
 
+  const runSurfaceMacro = async (macro: string): Promise<{ ok: boolean; message: string }> => {
+    if (!project.project) {
+      return { ok: false, message: 'Abra um projecto antes de executar macros.' }
+    }
+    if (project.pendingChanges > 0) {
+      const saved = await project.save()
+      if (!saved) return { ok: false, message: 'A gravação foi cancelada; macro não executada.' }
+    }
+    try {
+      const result = await window.api.vbe.run({ mode: 'run', macro })
+      project.appendRuntimeLog(`[Web Surface] ${macro}: ${result.message}`)
+      return { ok: result.ok, message: result.message }
+    } catch (reason) {
+      return {
+        ok: false,
+        message: reason instanceof Error ? reason.message : 'Falha ao executar a macro.'
+      }
+    }
+  }
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'F5' && project.project) {
@@ -323,25 +350,61 @@ function Shell(): React.JSX.Element {
       }
       const ctrl = event.ctrlKey || event.metaKey
       if (!ctrl) return
-      if (event.key.toLowerCase() === 'o') {
+      const key = event.key.toLowerCase()
+      if (key === 'w') {
+        event.preventDefault()
+        if (project.activeId) project.closeTab(project.activeId)
+        return
+      }
+      if (event.key === 'Tab') {
+        event.preventDefault()
+        if (!project.activeId || project.openIds.length < 2) return
+        const position = project.openIds.indexOf(project.activeId)
+        const delta = event.shiftKey ? -1 : 1
+        const next = (position + delta + project.openIds.length) % project.openIds.length
+        project.setActive(project.openIds[next])
+        return
+      }
+      if (key === 'j') {
+        event.preventDefault()
+        setProblemsCollapsed((current) => !current)
+        return
+      }
+      if (event.key === ',') {
+        event.preventDefault()
+        setSettingsOpen(true)
+        return
+      }
+      if (key === 'p' && event.shiftKey) {
+        event.preventDefault()
+        setCommandOpen(true)
+        return
+      }
+      if (key === 'f' && event.shiftKey && event.altKey) {
+        event.preventDefault()
+        project.formatActive()
+        return
+      }
+      if (key === 'f' && event.shiftKey) {
+        event.preventDefault()
+        if (project.project) setQuickOpen(true)
+        return
+      }
+      if (key === 'o') {
         event.preventDefault()
         void project.open()
       }
-      if (event.key.toLowerCase() === 's') {
+      if (key === 's') {
         event.preventDefault()
         void project.save(event.shiftKey)
       }
-      if (event.key.toLowerCase() === 'p') {
+      if (key === 'p') {
         event.preventDefault()
         if (project.project) setQuickOpen(true)
       }
-      if (event.key.toLowerCase() === 'h' && event.shiftKey) {
+      if (key === 'h' && event.shiftKey) {
         event.preventDefault()
         if (project.project) setHealthOpen(true)
-      }
-      if (event.key.toLowerCase() === 'f' && event.shiftKey) {
-        event.preventDefault()
-        project.formatActive()
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -369,6 +432,98 @@ function Shell(): React.JSX.Element {
       </div>
     )
   }
+
+  const commands: CommandAction[] = [
+    {
+      id: 'open',
+      label: 'Abrir projecto',
+      detail: 'Escolher um .xlsm, .xlsb, .xlam ou .xls',
+      shortcut: 'Ctrl+O',
+      run: () => void project.open()
+    },
+    {
+      id: 'save',
+      label: 'Guardar projecto',
+      shortcut: 'Ctrl+S',
+      run: () => void project.save()
+    },
+    {
+      id: 'save-as',
+      label: 'Guardar como…',
+      shortcut: 'Ctrl+Shift+S',
+      run: () => void project.save(true)
+    },
+    {
+      id: 'run',
+      label: 'Compilar e executar macro',
+      detail: 'Runner VBE real do Excel',
+      shortcut: 'F5',
+      run: () => setRunOpen(true)
+    },
+    {
+      id: 'format',
+      label: 'Formatar módulo activo',
+      shortcut: 'Shift+Alt+F',
+      run: () => project.formatActive()
+    },
+    {
+      id: 'search',
+      label: 'Pesquisar no projecto',
+      detail: 'Módulos, símbolos e linhas de código',
+      shortcut: 'Ctrl+Shift+F',
+      run: () => setQuickOpen(true)
+    },
+    {
+      id: 'health',
+      label: 'Project Health',
+      detail: 'Diagnóstico de integridade e compatibilidade',
+      shortcut: 'Ctrl+Shift+H',
+      run: () => setHealthOpen(true)
+    },
+    {
+      id: 'export-modules',
+      label: 'Exportar todos os módulos',
+      run: () => void project.exportAll()
+    },
+    {
+      id: 'export-addin',
+      label: 'Exportar suplemento .xlam',
+      run: () => void project.exportAddin()
+    },
+    {
+      id: 'web-surface',
+      label: 'Abrir Web Surface',
+      detail: 'HTML/CSS/JS ligado ao projecto',
+      run: () => setView('web')
+    },
+    {
+      id: 'ribbon',
+      label: 'Abrir Ribbon Designer',
+      run: () => setView('ribbon')
+    },
+    {
+      id: 'console',
+      label: problemsCollapsed ? 'Mostrar consola' : 'Ocultar consola',
+      shortcut: 'Ctrl+J',
+      run: () => setProblemsCollapsed((current) => !current)
+    },
+    {
+      id: 'ai',
+      label: aiOpen ? 'Ocultar AI Assistant' : 'Mostrar AI Assistant',
+      run: () => setAiOpen((current) => !current)
+    },
+    {
+      id: 'settings',
+      label: 'Abrir preferências',
+      shortcut: 'Ctrl+,',
+      run: () => setSettingsOpen(true)
+    },
+    {
+      id: 'manage',
+      label: 'Gerir projecto e versões',
+      run: () => setManageOpen(true)
+    }
+  ]
 
   return (
     <div className="app">
@@ -402,6 +557,7 @@ function Shell(): React.JSX.Element {
         onQuickOpen={() => {
           if (project.project) setQuickOpen(true)
         }}
+        onCommandPalette={() => setCommandOpen(true)}
         onRunMacro={() => {
           if (project.project) setRunOpen(true)
         }}
@@ -410,6 +566,7 @@ function Shell(): React.JSX.Element {
       <div className="workspace">
         <ActivityBar
           view={view}
+          hasProject={Boolean(project.project)}
           problemCount={problemCount}
           onSelect={setView}
           onSearch={() => {
@@ -419,7 +576,7 @@ function Shell(): React.JSX.Element {
           onOpenSettings={() => setSettingsOpen(true)}
         />
 
-        {view === 'files' || view === 'library' ? (
+        {(view === 'files' || view === 'library') && project.project ? (
           <>
             <div className="sidebar-wrap" style={{ width: layout.sidebar }}>
               {view === 'files' ? (
@@ -465,7 +622,11 @@ function Shell(): React.JSX.Element {
 
         <div className="main">
           {view === 'web' ? (
-            <WebSurface modules={project.project?.modules ?? []} />
+            <WebSurface
+              modules={project.project?.modules ?? []}
+              onRunMacro={runSurfaceMacro}
+              onLog={project.appendRuntimeLog}
+            />
           ) : view === 'ribbon' ? (
             <RibbonDesigner
               definition={project.ribbonDefinition}
@@ -475,27 +636,41 @@ function Shell(): React.JSX.Element {
               onCreate={project.createRibbon}
               onGenerateCallbacks={project.generateRibbonCallbacks}
             />
+          ) : !project.project ? (
+            <Welcome
+              onOpen={() => void project.open()}
+              onOpenPath={(path) => void project.openPath(path)}
+              onShowWeb={() => setView('web')}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
           ) : (
             <>
-              <EditorArea
-                project={project.project}
-                activeId={project.activeId}
-                openIds={project.openIds}
-                dirty={project.dirty}
-                diagnostics={project.diagnostics}
-                reveal={project.reveal}
-                settings={settings.snapshot.settings}
-                aiReady={settings.snapshot.providers.some((provider) => provider.hasKey)}
-                onSelect={project.setActive}
-                onCloseTab={project.closeTab}
-                onChange={project.updateContent}
-                onCursor={(line, column) => setCursor({ line, column })}
-                onOpenProject={() => void project.open()}
-                onCreate={project.createNewModule}
-                onQuickOpen={() => {
-                  if (project.project) setQuickOpen(true)
-                }}
-              />
+              <Suspense
+                fallback={
+                  <div className="empty-state editor-loading">
+                    <h2>A carregar editor…</h2>
+                    <p>Monaco e análise VBA são carregados apenas quando há um projecto.</p>
+                  </div>
+                }
+              >
+                <EditorArea
+                  project={project.project}
+                  activeId={project.activeId}
+                  openIds={project.openIds}
+                  dirty={project.dirty}
+                  diagnostics={project.diagnostics}
+                  reveal={project.reveal}
+                  settings={settings.snapshot.settings}
+                  aiReady={settings.snapshot.providers.some((provider) => provider.hasKey)}
+                  onSelect={project.setActive}
+                  onCloseTab={project.closeTab}
+                  onChange={project.updateContent}
+                  onCursor={(line, column) => setCursor({ line, column })}
+                  onOpenProject={() => void project.open()}
+                  onCreate={project.createNewModule}
+                  onQuickOpen={() => setQuickOpen(true)}
+                />
+              </Suspense>
               {!problemsCollapsed ? (
                 <Splitter
                   axis="y"
@@ -548,6 +723,20 @@ function Shell(): React.JSX.Element {
         ) : null}
       </div>
 
+      <StatusBar
+        project={project.project}
+        activeName={activeModule?.name}
+        activeKind={activeModule?.kind}
+        path={project.path}
+        cursor={cursor}
+        dirtyCount={project.pendingChanges}
+        diagnostics={project.diagnostics}
+        analysisMs={project.analysisMs}
+        saveMs={project.saveMs}
+        readMs={project.readMs}
+        status={project.status}
+      />
+
       {project.notification ? (
         <button
           className={`toast ${project.notification.kind === 'error' ? 'error' : ''}`}
@@ -577,8 +766,12 @@ function Shell(): React.JSX.Element {
         <QuickOpen
           project={project.project}
           onSelect={project.setActive}
+          onReveal={project.revealDiagnostic}
           onClose={() => setQuickOpen(false)}
         />
+      ) : null}
+      {commandOpen ? (
+        <CommandPalette actions={commands} onClose={() => setCommandOpen(false)} />
       ) : null}
       {runOpen && project.project ? (
         <RunDialog

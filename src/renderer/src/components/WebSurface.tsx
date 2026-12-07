@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Braces, ExternalLink, Play, RefreshCw, Save, TerminalSquare } from 'lucide-react'
+import {
+  Braces,
+  Play,
+  RefreshCw,
+  Save,
+  ShieldCheck,
+  TerminalSquare,
+  TriangleAlert
+} from 'lucide-react'
 
 type SurfaceFileId = 'html' | 'css' | 'js'
 
@@ -9,11 +17,21 @@ interface SurfaceFile {
   content: string
 }
 
+interface SurfaceRunResult {
+  ok: boolean
+  host: 'preview' | 'excel'
+  message: string
+}
+
 interface WebSurfaceProps {
-  modules: Array<{ name: string; content: string }>
+  modules: Array<{ name: string; content: string; kind?: string }>
+  onRunMacro?: (macro: string) => Promise<{ ok: boolean; message: string }>
+  onLog?: (line: string) => void
 }
 
 const STORAGE_KEY = 'vbacode.web-surface.v1'
+const HOST_KEY = 'vbacode.web-surface.host.v1'
+const SPLIT_KEY = 'vbacode.web-surface.split.v1'
 
 const DEFAULT_FILES: SurfaceFile[] = [
   {
@@ -107,8 +125,9 @@ document.querySelector('#rows').innerHTML = rows
   .join('');
 
 document.querySelector('#refresh').addEventListener('click', async () => {
-  bridge.toast('A invocar AtualizarDashboard no host…');
-  const result = await bridge.run('AtualizarDashboard');
+  const macro = (bridge.macros && bridge.macros[0]) || 'AtualizarDashboard';
+  bridge.toast('A invocar ' + macro + ' no host…');
+  const result = await bridge.run(macro);
   bridge.toast(result.ok ? result.message : 'Preview isolado: ' + result.message);
 });`
   }
@@ -134,18 +153,41 @@ function escapeScript(source: string): string {
   return source.replace(/<\/script/gi, '<\\/script')
 }
 
-function buildDocument(files: SurfaceFile[]): string {
+function buildDocument(files: SurfaceFile[], macros: string[] = []): string {
   const html = files.find((file) => file.id === 'html')?.content ?? ''
   const css = files.find((file) => file.id === 'css')?.content ?? ''
   const js = files.find((file) => file.id === 'js')?.content ?? ''
 
+  const macroList = JSON.stringify(macros)
   const bridge = `<script nonce="vbacode-surface-v1">
 (function () {
   var cells = { A1: '1240.50', A2: '318.20', A3: '42' };
+  var macros = ${macroList};
   var logs = [];
   var listeners = {};
+  var pending = {};
+  var sequence = 0;
+
+  function respond(id, result) {
+    var resolve = pending[id];
+    if (!resolve) return;
+    delete pending[id];
+    resolve(result);
+  }
+
+  window.addEventListener('message', function (event) {
+    var data = event.data;
+    if (!data || data.source !== 'vbacode-host' || data.type !== 'run-result') return;
+    respond(String(data.requestId), data.result || {
+      ok: false,
+      host: 'preview',
+      message: 'Resposta inválida do host.'
+    });
+  });
+
   window.vbacode = {
-    version: '0.1-preview',
+    version: '0.2',
+    macros: macros,
     cell: {
       get: function (address) { return cells[String(address).toUpperCase()] || ''; },
       set: function (address, value) { cells[String(address).toUpperCase()] = String(value); }
@@ -155,11 +197,24 @@ function buildDocument(files: SurfaceFile[]): string {
       var event = { macro: String(macro), args: args, at: Date.now() };
       (listeners.run || []).forEach(function (listener) { try { listener(event); } catch (_) {} });
       logs.push(event);
-      return Promise.resolve({
-        ok: false,
-        host: 'preview',
-        macro: String(macro),
-        message: 'execução simulada; abra no host Excel para executar ' + macro
+      var id = String(++sequence);
+      return new Promise(function (resolve) {
+        pending[id] = resolve;
+        parent.postMessage({
+          source: 'vbacode-surface',
+          type: 'run',
+          requestId: id,
+          macro: String(macro),
+          args: args
+        }, '*');
+        setTimeout(function () {
+          respond(id, {
+            ok: false,
+            host: 'preview',
+            macro: String(macro),
+            message: 'o host não respondeu; execução simulada'
+          });
+        }, 15000);
       });
     },
     on: function (name, listener) {
@@ -174,8 +229,19 @@ function buildDocument(files: SurfaceFile[]): string {
       setTimeout(function () { element.remove(); }, 4200);
     }
   };
+
+  function reportError(message) {
+    try {
+      parent.postMessage({ source: 'vbacode-surface', type: 'error', message: String(message) }, '*');
+    } catch (_) {}
+    try { window.vbacode.toast('Erro na surface: ' + message); } catch (_) {}
+  }
+
   window.addEventListener('error', function (event) {
-    window.vbacode.toast('Erro na surface: ' + (event.message || 'desconhecido'));
+    reportError(event.message || 'erro desconhecido');
+  });
+  window.addEventListener('unhandledrejection', function (event) {
+    reportError((event.reason && event.reason.message) || 'promise rejeitada');
   });
 })();
 </script>`
@@ -198,10 +264,19 @@ function buildDocument(files: SurfaceFile[]): string {
 
 function publicProcedures(modules: WebSurfaceProps['modules']): string[] {
   const names = new Set<string>()
-  const pattern = /^\s*(?:Public\s+)?(?:Sub|Function)\s+([A-Za-z_][A-Za-z0-9_]*)/gim
+  const procedure =
+    /^(?:(Public|Private|Friend)\s+)?(?:Static\s+)?(?:Sub|Function)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\(([^)]*)\))?\s*(?:As\s+[A-Za-z_][A-Za-z0-9_.]*)?\s*$/i
   for (const module of modules) {
-    for (const match of module.content.matchAll(pattern)) {
-      if (match[1]) names.add(match[1])
+    if (module.kind && module.kind !== 'module' && module.kind !== 'document') continue
+    for (const rawLine of module.content.split(/\r?\n/)) {
+      const line = rawLine.replace(/'[\s\S]*$/, '').trim()
+      const match = procedure.exec(line)
+      if (!match) continue
+      const [, visibility, name, args] = match
+      if (visibility && visibility.toLowerCase() !== 'public') continue
+      const parameterList = (args ?? '').trim()
+      if (parameterList.length > 0 && parameterList !== '_') continue
+      if (name) names.add(name)
     }
   }
   return [...names].sort((a, b) => a.localeCompare(b))
@@ -215,7 +290,39 @@ function CodePane({
   onChange: (content: string) => void
 }): React.JSX.Element {
   const gutterRef = useRef<HTMLDivElement>(null)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const lines = file.content.split('\n').length
+
+  const handleTab = (event: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (event.key !== 'Tab') return
+    event.preventDefault()
+    const target = event.currentTarget
+    const start = target.selectionStart
+    const end = target.selectionEnd
+    if (event.shiftKey) {
+      const before = file.content.slice(0, start)
+      const remove = before.endsWith('  ') ? 2 : before.endsWith(' ') ? 1 : 0
+      if (remove === 0) return
+      const next = file.content.slice(0, start - remove) + file.content.slice(end)
+      onChange(next)
+      window.requestAnimationFrame(() => {
+        const textarea = textareaRef.current
+        if (!textarea) return
+        textarea.selectionStart = start - remove
+        textarea.selectionEnd = Math.max(start - remove, end - remove)
+      })
+      return
+    }
+    const next = `${file.content.slice(0, start)}  ${file.content.slice(end)}`
+    onChange(next)
+    window.requestAnimationFrame(() => {
+      const textarea = textareaRef.current
+      if (!textarea) return
+      textarea.selectionStart = start + 2
+      textarea.selectionEnd = end + 2
+    })
+  }
+
   return (
     <div className="web-code-wrap">
       <div className="web-gutter" ref={gutterRef} aria-hidden="true">
@@ -224,10 +331,12 @@ function CodePane({
         ))}
       </div>
       <textarea
+        ref={textareaRef}
         className="web-code"
         spellCheck={false}
         value={file.content}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={handleTab}
         onScroll={(event) => {
           if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop
         }}
@@ -236,15 +345,36 @@ function CodePane({
   )
 }
 
-export function WebSurface({ modules }: WebSurfaceProps): React.JSX.Element {
+export function WebSurface({ modules, onRunMacro, onLog }: WebSurfaceProps): React.JSX.Element {
   const [files, setFiles] = useState<SurfaceFile[]>(readFiles)
   const [active, setActive] = useState<SurfaceFileId>('html')
-  const [preview, setPreview] = useState(() => buildDocument(readFiles()))
+  const [preview, setPreview] = useState(() =>
+    buildDocument(readFiles(), publicProcedures(modules))
+  )
   const [dirty, setDirty] = useState(false)
   const [exported, setExported] = useState<string | null>(null)
+  const [hostArmed, setHostArmed] = useState(() => localStorage.getItem(HOST_KEY) === '1')
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [split, setSplit] = useState(() => {
+    const stored = Number(localStorage.getItem(SPLIT_KEY))
+    return Number.isFinite(stored) && stored >= 28 && stored <= 72 ? stored : 50
+  })
+  const [resizing, setResizing] = useState(false)
+  const iframeRef = useRef<HTMLIFrameElement>(null)
+  const splitRef = useRef<HTMLDivElement>(null)
+  const resizingRef = useRef(false)
+  const onRunMacroRef = useRef(onRunMacro)
+  const proceduresRef = useRef<string[]>([])
+  const onLogRef = useRef(onLog)
 
   const activeFile = files.find((file) => file.id === active) ?? files[0]
   const procedures = useMemo(() => publicProcedures(modules), [modules])
+
+  useEffect(() => {
+    onRunMacroRef.current = onRunMacro
+    proceduresRef.current = procedures
+    onLogRef.current = onLog
+  }, [onLog, onRunMacro, procedures])
 
   useEffect(() => {
     localStorage.setItem(
@@ -254,22 +384,97 @@ export function WebSurface({ modules }: WebSurfaceProps): React.JSX.Element {
   }, [files])
 
   useEffect(() => {
+    localStorage.setItem(HOST_KEY, hostArmed ? '1' : '0')
+  }, [hostArmed])
+
+  useEffect(() => {
+    localStorage.setItem(SPLIT_KEY, String(split))
+  }, [split])
+
+  useEffect(() => {
     const timer = window.setTimeout(() => {
-      setPreview(buildDocument(files))
+      setPreview(buildDocument(files, procedures))
       setDirty(false)
     }, 450)
     return () => window.clearTimeout(timer)
-  }, [files])
+  }, [files, procedures])
+
+  useEffect(() => {
+    const onMessage = async (event: MessageEvent): Promise<void> => {
+      const source = iframeRef.current?.contentWindow
+      if (!source || event.source !== source) return
+      const data = event.data as {
+        source?: string
+        type?: string
+        requestId?: string
+        macro?: string
+        message?: string
+      } | null
+      if (!data || data.source !== 'vbacode-surface') return
+      if (data.type === 'error') {
+        setPreviewError(String(data.message ?? 'erro desconhecido'))
+        return
+      }
+      if (data.type !== 'run' || !data.requestId) return
+
+      const requestId = String(data.requestId)
+      const macro = String(data.macro ?? '')
+      const reply = (result: SurfaceRunResult): void => {
+        source.postMessage({ source: 'vbacode-host', type: 'run-result', requestId, result }, '*')
+      }
+
+      if (!hostArmed || !onRunMacroRef.current) {
+        reply({
+          ok: false,
+          host: 'preview',
+          message: `preview isolado: ${macro || 'macro'} não foi executada`
+        })
+        return
+      }
+      if (!proceduresRef.current.includes(macro)) {
+        reply({
+          ok: false,
+          host: 'preview',
+          message: `macro pública não encontrada: ${macro || '(vazio)'}`
+        })
+        return
+      }
+      const allowed = window.confirm(
+        `A Web Surface pediu para executar a macro "${macro}" no Excel.\n\n` +
+          'Isto vai correr código VBA real. Continuar?'
+      )
+      if (!allowed) {
+        reply({ ok: false, host: 'preview', message: 'execução cancelada pelo utilizador' })
+        return
+      }
+      setPreviewError(null)
+      const started = Date.now()
+      const result = await onRunMacroRef.current(macro)
+      onLogRef.current?.(`[Web Surface] ${macro} · ${result.message} (${Date.now() - started} ms)`)
+      reply({ ok: result.ok, host: 'excel', message: result.message })
+    }
+
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [hostArmed])
 
   const updateActive = (content: string): void => {
     setFiles((current) => current.map((file) => (file.id === active ? { ...file, content } : file)))
     setDirty(true)
+    setPreviewError(null)
+  }
+
+  const resizeSplit = (clientX: number): void => {
+    const bounds = splitRef.current?.getBoundingClientRect()
+    if (!bounds || bounds.width <= 0) return
+    const next = Math.min(72, Math.max(28, ((clientX - bounds.left) / bounds.width) * 100))
+    setSplit(Math.round(next))
   }
 
   const exportHtml = async (): Promise<void> => {
     const path = await window.api.modules.export({
       fileName: 'surface.html',
-      text: buildDocument(files),
+      text: buildDocument(files, procedures),
       title: 'Exportar Web Surface',
       filterName: 'HTML'
     })
@@ -277,9 +482,10 @@ export function WebSurface({ modules }: WebSurfaceProps): React.JSX.Element {
   }
 
   const copyContract = async (): Promise<void> => {
-    const contract = `// vbacode web host contract (v0.1)
+    const contract = `// vbacode web host contract (v0.2)
 interface VbaCodeHost {
   readonly version: string
+  readonly macros: Array<${procedures.length > 0 ? procedures.map((name) => `'${name}'`).join(' | ') : 'string'}>
   cell: {
     get(address: string): string
     set(address: string, value: string): void
@@ -287,14 +493,14 @@ interface VbaCodeHost {
   run(macro: ${procedures.length > 0 ? procedures.map((name) => `'${name}'`).join(' | ') : 'string'}, ...args: unknown[]): Promise<{
     ok: boolean
     host: 'preview' | 'excel'
-    message?: string
+    message: string
   }>
   on(event: 'run', listener: (event: { macro: string; args: unknown[]; at: number }) => void): void
   toast(message: string): void
 }`
     try {
       await window.api.app.copyText(contract)
-      setExported('Contrato copiado para a área de transferência.')
+      setExported('Contrato v0.2 copiado para a área de transferência.')
     } catch {
       setExported('Não foi possível copiar o contrato.')
     }
@@ -306,12 +512,26 @@ interface VbaCodeHost {
         <div className="web-surface-title">
           <Braces size={16} />
           <strong>Web Surface</strong>
-          <span>host contract v0.1</span>
+          <span>host contract v0.2</span>
         </div>
         <div className="web-surface-actions">
           <span className={`web-surface-state ${dirty ? 'dirty' : ''}`}>
             {dirty ? 'a compilar…' : 'preview actualizado'}
           </span>
+          <button
+            className={`web-tool-button ${hostArmed ? 'armed' : ''}`}
+            onClick={() => {
+              setHostArmed((current) => !current)
+              setPreviewError(null)
+            }}
+            title={
+              hostArmed
+                ? 'Macros reais armadas; cada chamada pede confirmação'
+                : 'Executar macros reais a partir da surface'
+            }
+          >
+            <ShieldCheck size={14} /> Macros {hostArmed ? 'ON' : 'OFF'}
+          </button>
           <button
             className="web-tool-button"
             onClick={() => void copyContract()}
@@ -321,7 +541,10 @@ interface VbaCodeHost {
           </button>
           <button
             className="web-tool-button"
-            onClick={() => setPreview(buildDocument(files))}
+            onClick={() => {
+              setPreview(buildDocument(files, procedures))
+              setPreviewError(null)
+            }}
             title="Actualizar preview"
           >
             <RefreshCw size={14} /> Preview
@@ -332,13 +555,6 @@ interface VbaCodeHost {
             title="Exportar HTML"
           >
             <Save size={14} /> Exportar
-          </button>
-          <button
-            className="web-tool-button"
-            onClick={() => setExported('Abra o Excel e execute o host para usar run() a sério.')}
-            title="Abrir no host"
-          >
-            <ExternalLink size={14} /> Host
           </button>
         </div>
       </div>
@@ -362,14 +578,46 @@ interface VbaCodeHost {
         </div>
       </div>
 
-      <div className="web-surface-body">
+      {previewError ? (
+        <button className="web-surface-error" onClick={() => setPreviewError(null)}>
+          <TriangleAlert size={14} />
+          <span>{previewError}</span>
+          <span className="web-surface-error-close">fechar</span>
+        </button>
+      ) : null}
+
+      <div
+        className={`web-surface-body ${resizing ? 'resizing' : ''}`}
+        ref={splitRef}
+        style={{ '--web-split': `${split}%` } as unknown as React.CSSProperties}
+      >
         <section className="web-code-panel">
           <div className="web-panel-head">
             <span>{activeFile.label}</span>
-            <span className="web-panel-hint">UTF-8 · offline</span>
+            <span className="web-panel-hint">Tab = 2 espaços · offline</span>
           </div>
           <CodePane file={activeFile} onChange={updateActive} />
         </section>
+
+        <div
+          className="web-surface-split"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Redimensionar código e preview"
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId)
+            resizingRef.current = true
+            setResizing(true)
+          }}
+          onPointerMove={(event) => {
+            if (resizingRef.current) resizeSplit(event.clientX)
+          }}
+          onPointerUp={(event) => {
+            event.currentTarget.releasePointerCapture(event.pointerId)
+            resizingRef.current = false
+            setResizing(false)
+          }}
+        />
 
         <section className="web-preview-panel">
           <div className="web-panel-head">
@@ -377,6 +625,7 @@ interface VbaCodeHost {
             <span className="web-panel-hint">sandbox · sem rede</span>
           </div>
           <iframe
+            ref={iframeRef}
             className="web-preview"
             title="Web Surface preview"
             sandbox="allow-scripts"
@@ -386,8 +635,11 @@ interface VbaCodeHost {
       </div>
 
       <footer className="web-surface-footer">
-        <span>
-          <Play size={13} /> O preview não executa macros. No Excel, vbacode.run() liga ao VBE real.
+        <span className={hostArmed ? 'armed' : ''}>
+          <Play size={13} />
+          {hostArmed
+            ? 'Macros armadas: cada run() pede confirmação e grava o projecto antes de executar.'
+            : 'Preview isolado. Ligue Macros ON para executar VBA real com confirmação.'}
         </span>
         <span className="web-exported">{exported}</span>
       </footer>

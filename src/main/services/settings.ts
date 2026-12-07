@@ -2,7 +2,7 @@
 
 import { app, safeStorage } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 import type {
   AiProviderId,
   AiSettings,
@@ -179,22 +179,36 @@ export function updateSettings(update: SettingsUpdate): StoredSettings {
   return settings
 }
 
+function recentKey(path: string): string {
+  return normalize(path).toLowerCase()
+}
+
 export function recentProjects(): RecentProject[] {
-  return loadSettings().recent.slice(0, 8)
+  const seen = new Set<string>()
+  return loadSettings()
+    .recent.filter((item) => {
+      const key = recentKey(item.path)
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .slice(0, 8)
 }
 
 export function touchRecent(path: string, fileName: string): void {
   const settings = loadSettings()
+  const key = recentKey(path)
   settings.recent = [
     { path, fileName, openedAt: Date.now() },
-    ...settings.recent.filter((item) => item.path !== path)
+    ...settings.recent.filter((item) => recentKey(item.path) !== key)
   ].slice(0, 8)
   saveSettings(settings)
 }
 
 export function removeRecent(path: string): void {
   const settings = loadSettings()
-  settings.recent = settings.recent.filter((item) => item.path !== path)
+  const key = recentKey(path)
+  settings.recent = settings.recent.filter((item) => recentKey(item.path) !== key)
   saveSettings(settings)
 }
 
