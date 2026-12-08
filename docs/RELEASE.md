@@ -32,6 +32,16 @@ Limites assumidos nesta release:
 - Web Surface, Ribbon Designer, Project Health e alguns diagnósticos da consola
   ainda têm texto em português.
 
+## Pacote local
+
+`dist/vbacode-1.3.0-setup.exe` — 109.543.405 bytes, SHA-256
+`07cc408d84b1b0d591dc5bddfa77a90c4589b557799cb7895cf8bd5733eae653`,
+estado `NotSigned`. Foi gerado com
+`--config.win.signAndEditExecutable=false` porque esta máquina não tem
+privilégio para criar os symlinks do `winCodeSign`; serve para teste local. A
+release oficial deve ser gerada pelo CI, que empacota com os metadados
+correctos.
+
 ## Assinatura: decisão individual
 
 A assinatura será feita como **pessoa singular**. O caminho recomendado é um
