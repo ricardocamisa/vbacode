@@ -1,28 +1,36 @@
-# Release 1.2.0 — quando e como publicar
+# Release 1.3.0 — estado e publicação
 
 ## Estado
 
-A versão `1.2.0` fecha o lote de performance, funcionalidades e usabilidade:
+A versão `1.3.0` fecha o lote de capacidades opcionais, extensibilidade e
+integração:
 
-- Monaco modular e carregado em lazy, com cache de símbolos por módulo;
-- pesquisa global, command palette, Welcome screen, atalhos e barra de estado;
-- Web Surface v0.2 com split redimensionável, preview com erros capturados e
-  execução real de macros com confirmação;
-- titlebar sem controlos duplicados, abas com fecho sempre visível e ícones
-  superiores corrigidos.
+- hub **Extensions** com Features, Developer extensions e Skills;
+- Web Surface e GitHub instaláveis, desligados por omissão;
+- extensões VBA declarativas (`vbacode-extension.json`), com comandos, snippets
+  e templates, exemplo em `examples/hello-vba` e referência em
+  [EXTENSIONS](EXTENSIONS.md);
+- skills instaláveis com `SKILL.md` e contexto para a IA;
+- GitHub Source Control por PAT, com estado do repo, alterações, commit e push;
+- inglês por omissão e português opcional; Project Manager e Run & Compile
+  traduzidos;
+- abas com scroll horizontal em vez de compressão ou scroll vertical.
 
 Validação registada: `typecheck`, ESLint, **63 testes** (1 skipped de um teste
-manual do Excel), build de produção e validação visual do Welcome, editor,
-command palette, Web Surface e sugestão inline aceite com `Tab`.
+manual do Excel), build de produção e validação visual do hub de Extensions,
+instalação de Web Surface/GitHub, Source Control, alternância EN/PT e overflow
+das abas.
 
-O pacote local de `1.1.0` tem 104,3 MB e SHA-256
-`f1510ff92fd2cbd96e172bf573f845e9d8a1fbfe5b3e3f2300cd3306b14fbec1`. O
-instalador de `1.2.0` foi gerado localmente em 2026-12-07:
-`dist/vbacode-1.2.0-setup.exe`, 109,5 MB, SHA-256
-`939fa313701829fdfc0f7b77128c846d3071c16289c7bbc1d047ecc8242ea425`, estado
-`NotSigned`. Serve para teste local; a release oficial deve ser gerada pelo CI,
-porque o empacotamento local com `signAndEditExecutable=false` mantém metadados
-Electron no `.exe` interno.
+Limites assumidos nesta release:
+
+- WebView2 nativo dentro do livro Excel não está implementado; a Web Surface
+  importa e edita uma pasta web, mas não embebe o controlo Edge.
+- GitHub usa PAT; não há OAuth, `git init`, pull, branches ou PRs.
+- Extensões são declarativas; não há runtime JavaScript, marketplace ou
+  assinatura de extensões.
+- Skills alimentam o contexto da IA e não são executadas.
+- Web Surface, Ribbon Designer, Project Health e alguns diagnósticos da consola
+  ainda têm texto em português.
 
 ## Assinatura: decisão individual
 
@@ -40,18 +48,19 @@ Caminho previsto:
 5. Passar `CSC_LINK`/`CSC_KEY_PASSWORD` ou o provedor eSigner ao
    `electron-builder` no workflow.
 
-Azure Artifact Signing fica de fora nesta fase: a modalidade individual está
-limitada a EUA/Canadá. Sem certificado, o Windows SmartScreen mostra “Editor
-desconhecido”; isso reduz conversão, mas não bloqueia a release.
+Sem certificado, o Windows SmartScreen mostra “Editor desconhecido”; isso reduz
+conversão, mas não bloqueia a release.
 
-## Quando publicar
+## Antes de publicar
 
-Publicar quando estes pontos estiverem fechados:
-
-1. O lote `1.2.0` estiver commitado e revisto.
-2. A tag `v1.2.0` for criada a partir desse commit.
-3. O workflow `Release` produzir o `.exe` e o `SHA256SUMS.txt` sem falhas.
-4. O `.exe` for instalado numa máquina Windows limpa e abrir um `.xlsm` real.
+1. Confirmar `package.json` e `package-lock.json` em `1.3.0`.
+2. `npm ci`, `npm run typecheck`, `npm run lint`, `npm test` e
+   `npm run build:win`.
+3. Instalar o `.exe` numa máquina Windows limpa, abrir um `.xlsm` real, gravar
+   e confirmar que o Excel abre o resultado.
+4. Confirmar `Run / Compile`, Web Surface, Source Control e a IA.
+5. Gerar `dist/SHA256SUMS.txt` com o SHA-256 do instalador.
+6. Criar a tag `v1.3.0` a partir do commit revisto.
 
 ## Como publicar
 
@@ -64,10 +73,10 @@ npm test
 npm run build:win
 git status
 git add -A
-git commit -m "release: vbacode 1.2.0 — performance, pesquisa global e Web Surface v0.2"
+git commit -m "release: vbacode 1.3.0 — optional features, extensions and GitHub"
 git push origin hardening
-git tag -a v1.2.0 -m "vbacode 1.2.0"
-git push origin v1.2.0
+git tag -a v1.3.0 -m "vbacode 1.3.0"
+git push origin v1.3.0
 ```
 
 O push da tag dispara `.github/workflows/release.yml`:
@@ -76,7 +85,7 @@ O push da tag dispara `.github/workflows/release.yml`:
 - `release`: `npm run build:win`, checksum SHA-256 e upload para GitHub
   Releases.
 
-Resultado: `https://github.com/ricardocamisa/vbacode/releases/tag/v1.2.0`.
+Resultado: `https://github.com/ricardocamisa/vbacode/releases/tag/v1.3.0`.
 
 ## Ligar no site
 
@@ -88,14 +97,14 @@ Link estável, que não muda a cada versão:
 </a>
 ```
 
-Download directo do asset (o nome muda em cada versão):
+Download directo do asset:
 
 ```html
 <a
   class="download"
-  href="https://github.com/ricardocamisa/vbacode/releases/latest/download/vbacode-1.2.0-setup.exe"
+  href="https://github.com/ricardocamisa/vbacode/releases/latest/download/vbacode-1.3.0-setup.exe"
 >
-  Descarregar VBA Code 1.2.0 (Windows x64)
+  Descarregar VBA Code 1.3.0 (Windows x64)
 </a>
 <p>SHA-256: ver <code>SHA256SUMS.txt</code> na release.</p>
 ```
@@ -105,22 +114,11 @@ Criar `ricardocamisa.com/vbacode` com botão Windows x64, requisitos
 houver assinatura, checksum, changelog e formulário de feedback. Não alojar o
 `.exe` no site nesta fase: o GitHub Releases já dá CDN, histórico e checksums.
 
-## Checklist antes de anunciar
-
-- [ ] Instalar o `.exe` numa máquina Windows limpa.
-- [ ] Abrir um `.xlsm` real e gravar sem alterar módulos não editados.
-- [ ] Confirmar que o Excel abre o ficheiro depois da gravação.
-- [ ] Testar `Run / Compile` com Excel instalado.
-- [ ] Confirmar Web Surface: preview, exportação, contrato e execução de macro.
-- [ ] Confirmar que a IA só aparece depois de configurar uma chave.
-- [ ] Publicar `SHA256SUMS.txt` junto do instalador.
-- [ ] Escrever notas de release sem prometer o que não foi testado.
-
 ## Roadmap de distribuição
 
-1. **1.2.0** — Windows x64, unsigned, GitHub Releases.
-2. **1.2.1** — assinatura Authenticode individual com cloud HSM e auto-update
+1. **1.3.0** — Windows x64, unsigned, GitHub Releases.
+2. **1.3.1** — assinatura Authenticode individual com cloud HSM e auto-update
    opcional.
-3. **1.3.x** — macOS assinado/notarizado e Linux AppImage, se houver procura.
+3. **1.4.x** — WebView2 host opcional e runtime de extensões, se houver procura.
 4. **2.0** — Pro/licenciamento, se houver procura validada; o core continua
    offline e gratuito.
