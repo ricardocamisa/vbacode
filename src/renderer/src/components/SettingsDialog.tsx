@@ -1,6 +1,13 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
-import type { AiProviderId, SettingsSnapshot, SettingsUpdate } from '../../../shared/api'
+import type {
+  AiProviderId,
+  AppLanguage,
+  FeatureSettings,
+  SettingsSnapshot,
+  SettingsUpdate
+} from '../../../shared/api'
+import { useI18n } from '../i18n'
 
 interface SettingsDialogProps {
   snapshot: SettingsSnapshot
@@ -12,8 +19,11 @@ interface SettingsDialogProps {
 }
 
 export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
+  const { t } = useI18n()
   const { settings } = props.snapshot
   const [theme, setTheme] = useState(settings.theme)
+  const [language, setLanguage] = useState<AppLanguage>(settings.language)
+  const [features, setFeatures] = useState<FeatureSettings>(settings.features)
   const [fontSize, setFontSize] = useState(settings.fontSize)
   const [wordWrap, setWordWrap] = useState(settings.wordWrap)
   const [minimap, setMinimap] = useState(settings.minimap)
@@ -36,6 +46,8 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
     try {
       await props.onUpdate({
         theme,
+        language,
+        features,
         fontSize,
         wordWrap,
         minimap,
@@ -50,9 +62,9 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
           inlineSuggestions
         }
       })
-      setMessage('Preferências guardadas.')
+      setMessage(t('settings.saved'))
     } catch (reason) {
-      setMessage(reason instanceof Error ? reason.message : 'Falha ao guardar preferências.')
+      setMessage(reason instanceof Error ? reason.message : t('settings.saveFailed'))
     } finally {
       setBusy(false)
     }
@@ -60,16 +72,16 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
 
   const saveKey = async (): Promise<void> => {
     if (!apiKey.trim()) {
-      setMessage('Introduza uma chave API antes de guardar.')
+      setMessage(t('settings.keyNeed'))
       return
     }
     setBusy(true)
     try {
       await props.onSetKey(provider, apiKey.trim())
       setApiKey('')
-      setMessage('Chave guardada com segurança no sistema operativo.')
+      setMessage(t('settings.keySaved'))
     } catch (reason) {
-      setMessage(reason instanceof Error ? reason.message : 'Falha ao guardar a chave.')
+      setMessage(reason instanceof Error ? reason.message : t('settings.keyFailed'))
     } finally {
       setBusy(false)
     }
@@ -79,31 +91,55 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
     <div className="overlay" onClick={props.onClose}>
       <div className="dialog" onClick={(event) => event.stopPropagation()}>
         <div className="dialog-header">
-          <h3>Preferências</h3>
+          <h3>{t('settings.title')}</h3>
           <button className="icon-btn" onClick={props.onClose}>
             <X size={15} />
           </button>
         </div>
         <div className="dialog-body">
           <fieldset>
-            <legend>Interface</legend>
-            <div className="field">
-              <label>Tema</label>
-              <div className="toggle-group">
-                {(['dark', 'light', 'system'] as const).map((option) => (
+            <legend>{t('settings.interface')}</legend>
+            <div className="row-2">
+              <div className="field">
+                <label>{t('settings.theme')}</label>
+                <div className="toggle-group">
+                  {(['dark', 'light', 'system'] as const).map((option) => (
+                    <button
+                      key={option}
+                      className={theme === option ? 'active' : ''}
+                      onClick={() => setTheme(option)}
+                    >
+                      {option === 'dark'
+                        ? t('settings.themeDark')
+                        : option === 'light'
+                          ? t('settings.themeLight')
+                          : t('settings.themeSystem')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="field">
+                <label>{t('settings.language')}</label>
+                <div className="toggle-group">
                   <button
-                    key={option}
-                    className={theme === option ? 'active' : ''}
-                    onClick={() => setTheme(option)}
+                    className={language === 'en' ? 'active' : ''}
+                    onClick={() => setLanguage('en')}
                   >
-                    {option === 'dark' ? 'Escuro' : option === 'light' ? 'Claro' : 'Sistema'}
+                    {t('settings.english')}
                   </button>
-                ))}
+                  <button
+                    className={language === 'pt' ? 'active' : ''}
+                    onClick={() => setLanguage('pt')}
+                  >
+                    {t('settings.portuguese')}
+                  </button>
+                </div>
+                <span className="help">{t('settings.languageHint')}</span>
               </div>
             </div>
             <div className="row-2">
               <div className="field">
-                <label>Tamanho da letra do editor ({fontSize}px)</label>
+                <label>{t('settings.editorFontSize', { size: fontSize })}</label>
                 <input
                   className="input"
                   type="number"
@@ -114,14 +150,14 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
                 />
               </div>
               <div className="field">
-                <label>Opções</label>
+                <label>{t('settings.options')}</label>
                 <label className="checkbox">
                   <input
                     type="checkbox"
                     checked={wordWrap}
                     onChange={(event) => setWordWrap(event.target.checked)}
                   />
-                  Quebra de linha
+                  {t('settings.wordWrap')}
                 </label>
                 <label className="checkbox">
                   <input
@@ -129,26 +165,60 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
                     checked={minimap}
                     onChange={(event) => setMinimap(event.target.checked)}
                   />
-                  Minimapa
+                  {t('settings.minimap')}
                 </label>
               </div>
             </div>
           </fieldset>
 
           <fieldset>
-            <legend>Inteligência Artificial (opcional)</legend>
+            <legend>{t('settings.features')}</legend>
+            <div className="note">{t('settings.featuresHint')}</div>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={features.webSurface}
+                onChange={(event) =>
+                  setFeatures((current) => ({ ...current, webSurface: event.target.checked }))
+                }
+              />
+              {t('settings.webSurface')} — {t('settings.webSurfaceHint')}
+            </label>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={features.github}
+                onChange={(event) =>
+                  setFeatures((current) => ({ ...current, github: event.target.checked }))
+                }
+              />
+              {t('settings.github')} — {t('settings.githubHint')}
+            </label>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={features.skills}
+                onChange={(event) =>
+                  setFeatures((current) => ({ ...current, skills: event.target.checked }))
+                }
+              />
+              {t('extensions.skills')} — {t('skills.enabledContext')}
+            </label>
+          </fieldset>
+
+          <fieldset>
+            <legend>{t('settings.aiOptional')}</legend>
             <div className="note">
-              A IA é uma camada separada. O editor, a análise estática, a formatação e a
-              importação/exportação funcionam sem rede e sem chave. As chaves são guardadas pelo
-              processo principal com o cofre do sistema (
-              {props.snapshot.keyStorage === 'os-encrypted'
-                ? 'encriptação do SO disponível'
-                : 'sem cofre do SO — fallback ofuscado'}
-              ); nunca são expostas à interface.
+              {t('settings.aiNote', {
+                storage:
+                  props.snapshot.keyStorage === 'os-encrypted'
+                    ? t('settings.storageEncrypted')
+                    : t('settings.storageFallback')
+              })}
             </div>
             <div className="row-2">
               <div className="field">
-                <label>Fornecedor</label>
+                <label>{t('settings.provider')}</label>
                 <select
                   className="select"
                   value={provider}
@@ -168,7 +238,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
                 </select>
               </div>
               <div className="field">
-                <label>Modelo</label>
+                <label>{t('settings.model')}</label>
                 <input
                   className="input"
                   value={model}
@@ -179,32 +249,31 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
             </div>
             {providerInfo?.needsBaseUrl ? (
               <div className="field">
-                <label>URL base do proxy (compatível com OpenAI)</label>
+                <label>{t('settings.baseUrlProxy')}</label>
                 <input
                   className="input"
                   value={baseUrl}
                   onChange={(event) => setBaseUrl(event.target.value)}
-                  placeholder="https://o-seu-backend.exemplo.com/v1"
+                  placeholder="https://your-backend.example.com/v1"
                 />
-                <span className="help">
-                  Aqui liga o seu backend seguro (por exemplo o proxy que implementar para o modelo
-                  freemium).
-                </span>
+                <span className="help">{t('settings.baseUrlProxyHint')}</span>
               </div>
             ) : (
               <div className="field">
-                <label>URL base (opcional, para proxies compatíveis)</label>
+                <label>{t('settings.baseUrlOptional')}</label>
                 <input
                   className="input"
                   value={baseUrl}
                   onChange={(event) => setBaseUrl(event.target.value)}
-                  placeholder="Deixe vazio para usar o endpoint oficial"
+                  placeholder={t('settings.baseUrlPlaceholder')}
                 />
               </div>
             )}
             <div className="row-2">
               <div className="field">
-                <label>Temperatura ({temperature.toFixed(2)})</label>
+                <label>
+                  {t('settings.temperature')} ({temperature.toFixed(2)})
+                </label>
                 <input
                   className="input"
                   type="range"
@@ -216,7 +285,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
                 />
               </div>
               <div className="field">
-                <label>Máximo de tokens por resposta</label>
+                <label>{t('settings.maxTokensResponse')}</label>
                 <input
                   className="input"
                   type="number"
@@ -229,7 +298,7 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
             </div>
             <div className="row-2">
               <div className="field">
-                <label>Quota mensal (tokens)</label>
+                <label>{t('settings.monthlyQuota')}</label>
                 <input
                   className="input"
                   type="number"
@@ -240,19 +309,25 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
                   onChange={(event) => setQuota(Number(event.target.value))}
                 />
                 <span className="help">
-                  Utilizados este mês: {settings.ai.usedTokens.toLocaleString('pt-PT')} de{' '}
-                  {settings.ai.monthlyQuotaTokens.toLocaleString('pt-PT')}
+                  {t('settings.quotaUsed', {
+                    used: settings.ai.usedTokens.toLocaleString(
+                      language === 'pt' ? 'pt-PT' : 'en-US'
+                    ),
+                    total: settings.ai.monthlyQuotaTokens.toLocaleString(
+                      language === 'pt' ? 'pt-PT' : 'en-US'
+                    )
+                  })}
                 </span>
               </div>
               <div className="field">
-                <label>Cache</label>
+                <label>{t('settings.cache')}</label>
                 <label className="checkbox">
                   <input
                     type="checkbox"
                     checked={cacheEnabled}
                     onChange={(event) => setCacheEnabled(event.target.checked)}
                   />
-                  Reutilizar respostas idênticas (24 h)
+                  {t('settings.cacheHint')}
                 </label>
                 <label className="checkbox">
                   <input
@@ -260,23 +335,25 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
                     checked={inlineSuggestions}
                     onChange={(event) => setInlineSuggestions(event.target.checked)}
                   />
-                  Sugestões inline ao escrever (Tab para aceitar)
+                  {t('settings.inlineHint')}
                 </label>
                 <button
                   className="btn"
                   onClick={() => {
                     void props
                       .onClearCache()
-                      .then(() => setMessage('Cache de IA limpa.'))
-                      .catch(() => setMessage('Falha ao limpar a cache.'))
+                      .then(() => setMessage(t('settings.clearCacheDone')))
+                      .catch(() => setMessage(t('settings.clearCacheFailed')))
                   }}
                 >
-                  Limpar cache
+                  {t('settings.clearCache')}
                 </button>
               </div>
             </div>
             <div className="field">
-              <label>Chave API ({providerInfo?.label ?? provider})</label>
+              <label>
+                {t('settings.apiKey')} ({providerInfo?.label ?? provider})
+              </label>
               <div style={{ display: 'flex', gap: 8 }}>
                 <input
                   className="input"
@@ -285,30 +362,26 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
                   onChange={(event) => setApiKey(event.target.value)}
                   placeholder={
                     providerInfo?.hasKey
-                      ? 'Chave configurada — introduza outra para substituir'
-                      : 'Introduza a chave API'
+                      ? t('settings.apiKeyPlaceholderSet')
+                      : t('settings.apiKeyPlaceholderEmpty')
                   }
                   style={{ flex: 1 }}
                 />
                 <button className="btn" onClick={() => void saveKey()} disabled={busy}>
-                  Guardar chave
+                  {t('settings.saveKey')}
                 </button>
                 {providerInfo?.hasKey ? (
                   <button className="btn danger" onClick={() => void props.onClearKey(provider)}>
-                    Remover
+                    {t('common.remove')}
                   </button>
                 ) : null}
               </div>
-              <span className="help">
-                A chave é enviada apenas para o processo principal e usada nas chamadas ao
-                fornecedor. Nunca é escrita em logs nem no localStorage do renderer.
-              </span>
+              <span className="help">{t('settings.keySecurity')}</span>
             </div>
             <div className="note">
-              Plano actual: <strong>{settings.plan === 'premium' ? 'Premium' : 'Gratuito'}</strong>.
-              O núcleo é gratuito e completo. O modelo freemium com cobrança gerida por servidor
-              será ligado na v2; até lá a IA usa a sua própria chave (BYOK) ou um endpoint proxy
-              configurado por si. Não há limites artificiais no editor.
+              {t('settings.planNote', {
+                plan: settings.plan === 'premium' ? t('settings.premium') : t('settings.free')
+              })}
             </div>
           </fieldset>
 
@@ -320,10 +393,10 @@ export function SettingsDialog(props: SettingsDialogProps): React.JSX.Element {
         </div>
         <div className="dialog-footer">
           <button className="btn ghost" onClick={props.onClose}>
-            Fechar
+            {t('settings.close')}
           </button>
           <button className="btn primary" onClick={() => void save()} disabled={busy}>
-            Guardar preferências
+            {t('settings.savePreferences')}
           </button>
         </div>
       </div>

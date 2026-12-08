@@ -6,16 +6,25 @@ import {
   BackupInfo,
   ExportAddinResult,
   ExportModuleRequest,
+  GitHubRepository,
+  GitHubStatus,
   ImportModulesResult,
+  InstalledExtension,
+  InstallExtensionResult,
+  InstallSkillResult,
   OpenProjectResult,
   RecentProject,
   SaveProjectRequest,
   SaveProjectResult,
   SettingsSnapshot,
   SettingsUpdate,
+  SkillContent,
+  SkillInfo,
+  SourceControlStatus,
   VbeRunRequest,
   VbeRunResult,
-  VbeStatus
+  VbeStatus,
+  WebExtensionImport
 } from '../shared/api'
 
 interface WindowControlsApi {
@@ -63,6 +72,35 @@ interface RendererApi {
     cancel: (requestId: string) => Promise<boolean>
     clearCache: () => Promise<number>
     onChunk: (callback: (event: AiChunkEvent) => void) => () => void
+  }
+  web: {
+    importFolder: () => Promise<WebExtensionImport | null>
+    readFolder: (token: string) => Promise<WebExtensionImport>
+    saveFile: (token: string, relativePath: string, content: string) => Promise<void>
+  }
+  extensions: {
+    list: () => Promise<InstalledExtension[]>
+    installFolder: () => Promise<InstallExtensionResult | null>
+    setEnabled: (id: string, enabled: boolean) => Promise<void>
+    remove: (id: string) => Promise<void>
+  }
+  skills: {
+    list: () => Promise<SkillInfo[]>
+    installFolder: () => Promise<InstallSkillResult | null>
+    setEnabled: (id: string, enabled: boolean) => Promise<void>
+    remove: (id: string) => Promise<void>
+    context: () => Promise<string>
+    read: (id: string) => Promise<SkillContent>
+  }
+  github: {
+    status: () => Promise<GitHubStatus>
+    setToken: (token: string) => Promise<GitHubStatus>
+    clearToken: () => Promise<void>
+    repositories: () => Promise<GitHubRepository[]>
+    repoStatus: (path: string) => Promise<SourceControlStatus>
+    commit: (path: string, message: string) => Promise<void>
+    push: (path: string) => Promise<string>
+    openUrl: (url: string) => Promise<void>
   }
   app: {
     info: () => Promise<{

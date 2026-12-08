@@ -25,8 +25,9 @@ O projecto nasceu de um editor visual e foi reconstruído em torno de um motor p
 - Exportação `.xlam` a partir do livro `.xlsm`, com conversão de pacote OOXML, verificação pós-exportação e validação real no Excel.
 - Validação real: o separador criado foi aberto no Excel 16.0; o `.xlam` exportado abriu como suplemento com o mesmo separador. Evidência em [RIBBON](docs/RIBBON.md).
 
-**Web Surface**
+**Web Surface (opcional)**
 
+- Feature instalável em **Extensions → Features**; por omissão está desligada.
 - Editor de `index.html`, `surface.css` e `surface.js` no mesmo layout, com
   tabs, numeração de linhas e preview isolado em `iframe` sandbox.
 - Contrato de host `vbacode.cell.get/set`, `vbacode.run(macro)` e
@@ -34,8 +35,30 @@ O projecto nasceu de um editor visual e foi reconstruído em torno de um motor p
   executar macros.
 - Contrato TypeScript gerado a partir dos procedimentos públicos do projecto,
   exportação do HTML e persistência em `localStorage`.
-- A surface é uma fatia própria, não um “app builder” WebView2: o `vbacode`
+- **Importação de extensões web**: uma pasta local (HTML/CSS/JS/JSON/SVG/Markdown)
+  pode ser ligada ao projecto, editada na surface e gravada de volta; a IA recebe
+  os ficheiros como contexto. A pasta é autorizada no processo principal e
+  caminhos fora da raiz, links simbólicos e binários são rejeitados.
+- A surface é uma fatia própria, não um “app builder” WebView2 nativo: o `vbacode`
   continua a ser o editor e o verificador do ficheiro; a surface é adicional.
+  A importação de extensões prepara o projecto web, mas não embebe o controlo
+  Edge WebView2 dentro do Excel/VBA.
+
+**Extensões, skills e GitHub**
+
+- **Hub de Extensions** com três abas: Features, Developer extensions e Skills.
+  Web Surface e GitHub são instaláveis; desinstalar esconde a vista e preserva
+  os dados do projecto.
+- **Extensões VBA declarativas**: uma pasta com `vbacode-extension.json` pode
+  contribuir comandos (`insertText`, `createModule`, `runMacro`), snippets e
+  templates. A API v1 valida limites e não executa JavaScript arbitrário no
+  editor. Referência em [EXTENSIONS](docs/EXTENSIONS.md) e exemplo em
+  `examples/hello-vba`.
+- **Skills**: pastas com `SKILL.md` são instaladas, activadas e injectadas no
+  contexto do AI Assistant (até 30.000 caracteres), sem execução de código.
+- **GitHub**: ligação por PAT guardado no processo principal, detecção de
+  repositório, alterações, commits e push para `origin`. Ver
+  [GITHUB](docs/GITHUB.md).
 
 **Projectos VBA**
 
@@ -57,7 +80,14 @@ O projecto nasceu de um editor visual e foi reconstruído em torno de um motor p
 
 **Interface e confiança**
 
+- Interface em **inglês por omissão**, com português opcional em
+  **Preferences → Language**; a escolha persiste e aplica-se sem reiniciar.
+- Activity bar com Explorer, Find, Project, Extensions, Web Surface (se
+  instalada), Source Control (se instalado), Library, Ribbon Designer e
+  Preferences.
 - Explorer, AI Assistant e consola redimensionáveis (arrastar, setas ou duplo clique para repor), com tamanhos persistidos entre sessões.
+- Abas com scroll horizontal quando não cabem na largura; nunca comprimem nem
+  criam scroll vertical.
 - Canto superior direito com alternância de tema e mostrar/ocultar AI Assistant; no Windows, minimizar/maximizar/fechar são os controlos nativos do `titleBarOverlay`, sem duplicação.
 - **Abrir no Excel** na janela Projecto: abre o ficheiro em disco com a aplicação associada, sem passar pelo VBE.
 - **Project Health** (`View → Project Health…`, `Ctrl+Shift+H`): score de confiança do ficheiro, estrutura OVBA, gravação verificada, designers de formulário, assinatura, backups, análise local, avisos e runtime VBE; relatório Markdown copiável e exportável.
@@ -146,7 +176,7 @@ tests/unit|integration|performance
 docs/                    auditoria, arquitectura, IA e roadmap
 ```
 
-Documentação detalhada: [HARDENING](docs/HARDENING.md), [AUDIT](docs/AUDIT.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [AI](docs/AI.md), [RIBBON](docs/RIBBON.md), [RUNTIME](docs/RUNTIME.md), [UI](docs/UI.md), [COMMERCIAL](docs/COMMERCIAL.md), [MARKET](docs/MARKET.md), [ROADMAP](docs/ROADMAP.md).
+Documentação detalhada: [HARDENING](docs/HARDENING.md), [AUDIT](docs/AUDIT.md), [ARCHITECTURE](docs/ARCHITECTURE.md), [AI](docs/AI.md), [RIBBON](docs/RIBBON.md), [RUNTIME](docs/RUNTIME.md), [UI](docs/UI.md), [EXTENSIONS](docs/EXTENSIONS.md), [GITHUB](docs/GITHUB.md), [COMMERCIAL](docs/COMMERCIAL.md), [MARKET](docs/MARKET.md), [ROADMAP](docs/ROADMAP.md).
 
 ## Limitações conhecidas
 
@@ -158,10 +188,10 @@ Documentação detalhada: [HARDENING](docs/HARDENING.md), [AUDIT](docs/AUDIT.md)
 - Formulários **importados** não preservam o designer binário (`.frx`): entra apenas o código. A eliminação remove o designer associado de forma intencional e consistente.
 - Atalhos são os do Monaco/VBE; ainda não existe um editor gráfico de keybindings.
 - O histórico de versões lista e restaura os backups automáticos; não faz diferenças entre versões nem restauro selectivo por módulo.
-- O âmbito é edição, verificação e execução VBA. Não gera aplicações Ribbon + WebView2 como o Ribdim nem apps HTML embebidas como o Websheet; abre e verifica o livro que esses fluxos produzem.
+- O âmbito é edição, verificação e execução VBA. Não gera aplicações Ribbon + WebView2 nativo como o Ribdim nem apps HTML embebidas dentro do Excel como o Websheet; a Web Surface importa e edita a pasta web do projecto, mas o controlo Edge WebView2 dentro do livro exigiria um host COM/ActiveX externo, que não é instalado pelo vbacode.
 - A facturação/subscrição gerida por servidor não faz parte desta versão; o modo é BYOK com quota local, sem mecanismos de licenciamento apresentados como seguros.
 - O fixture `tests/fixtures/sample.xlsm` é um livro real usado para validar o motor; contém dados de um projecto escolar e não deve ser redistribuído numa versão pública sem ser substituído por um livro sintético.
 
 ## Qualidade
 
-Este repositório é validado por `npm run typecheck`, `npm run lint`, `npm test` (52 testes automáticos; o teste manual de Excel fica opt-in) e `npm run build`. Os testes de integração escrevem projectos reais e comparam o resultado com o motor de leitura, incluindo a preservação byte a byte dos designers de formulário. A ponte VBE foi validada com Excel 16.0: compilação (`VBE_COMPILED`) e execução de `OutrasFuncoes.AddFormulas` (`VBE_RUN_OK`). O RibbonX foi validado no Excel real e documentado em [RIBBON](docs/RIBBON.md). Métricas de referência e metodologia estão em [HARDENING](docs/HARDENING.md) e [AUDIT](docs/AUDIT.md).
+Este repositório é validado por `npm run typecheck`, `npm run lint`, `npm test` (63 testes automáticos; o teste manual de Excel fica opt-in) e `npm run build`. Os testes de integração escrevem projectos reais e comparam o resultado com o motor de leitura, incluindo a preservação byte a byte dos designers de formulário. A ponte VBE foi validada com Excel 16.0: compilação (`VBE_COMPILED`) e execução de `OutrasFuncoes.AddFormulas` (`VBE_RUN_OK`). O RibbonX foi validado no Excel real e documentado em [RIBBON](docs/RIBBON.md). Métricas de referência e metodologia estão em [HARDENING](docs/HARDENING.md) e [AUDIT](docs/AUDIT.md).

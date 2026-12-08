@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowUp,
   Braces,
@@ -14,12 +14,35 @@ import type { SettingsSnapshot } from '../../../shared/api'
 import type { Diagnostic } from '../../../core/vba/analysis/diagnostics'
 import type { VbaModule } from '../../../core/vba/model'
 import { useAi } from '../hooks/useAi'
+import type { WebContextFile } from './WebSurface'
 
 interface AiPanelProps {
   snapshot: SettingsSnapshot
   module: VbaModule | null
   diagnostics: Diagnostic[]
+  webFiles?: WebContextFile[] | null
   onOpenSettings: () => void
+}
+
+const WEB_CONTEXT_LIMIT = 120_000
+
+function buildWebContext(files: WebContextFile[]): string {
+  if (files.length === 0) return ''
+  let remaining = WEB_CONTEXT_LIMIT
+  let truncated = false
+  const blocks: string[] = []
+  for (const file of files) {
+    if (remaining <= 0) {
+      truncated = true
+      break
+    }
+    const content =
+      file.content.length > remaining ? file.content.slice(0, remaining) : file.content
+    if (content.length < file.content.length) truncated = true
+    remaining -= content.length
+    blocks.push(`--- ${file.path} ---\n${content}`)
+  }
+  return `${blocks.join('\n\n')}${truncated ? '\n\n[contexto web truncado]' : ''}`
 }
 
 function RichText({ content }: { content: string }): React.JSX.Element {
@@ -62,16 +85,34 @@ export function AiPanel(props: AiPanelProps): React.JSX.Element {
   const { settings } = props.snapshot
   const provider = props.snapshot.providers.find((item) => item.id === settings.ai.provider)
   const [input, setInput] = useState('')
-  const context = props.module
-    ? {
-        moduleName: props.module.name,
-        kind: props.module.kind,
-        code: props.module.content,
-        diagnostics: props.diagnostics.map(
-          (item) => `${item.severity.toUpperCase()} L${item.range.start.line}: ${item.message}`
-        )
-      }
-    : null
+  const [skillsContext, setSkillsContext] = useState('')
+  const webContext = props.webFiles ? buildWebContext(props.webFiles) : ''
+  useEffect(() => {
+    if (!settings.features.skills) {
+      queueMicrotask(() => setSkillsContext(''))
+      return
+    }
+    const load = (): void => {
+      void window.api.skills
+        .context()
+        .then(setSkillsContext)
+        .catch(() => setSkillsContext(''))
+    }
+    load()
+    window.addEventListener('vbacode:skills-changed', load)
+    return () => window.removeEventListener('vbacode:skills-changed', load)
+  }, [settings.features.skills])
+  const context =
+    props.module || webContext || skillsContext
+      ? {
+          moduleName: props.module?.name ?? 'Project context',
+          kind: props.module?.kind ?? 'web',
+          code: [props.module?.content, webContext, skillsContext].filter(Boolean).join('\n\n'),
+          diagnostics: props.diagnostics.map(
+            (item) => `${item.severity.toUpperCase()} L${item.range.start.line}: ${item.message}`
+          )
+        }
+      : null
   const ai = useAi(settings, context)
   const hasKey = provider?.hasKey ?? false
   const quotaLeft = Math.max(0, settings.ai.monthlyQuotaTokens - settings.ai.usedTokens)

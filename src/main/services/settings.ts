@@ -19,10 +19,16 @@ interface StoredSettings extends AppSettings {
 
 const DEFAULTS: StoredSettings = {
   theme: 'dark',
+  language: 'en',
   fontSize: 14,
   wordWrap: false,
   minimap: true,
   plan: 'free',
+  features: {
+    webSurface: false,
+    github: false,
+    skills: true
+  },
   ai: {
     provider: 'openai',
     model: 'gpt-4o-mini',
@@ -99,6 +105,8 @@ function readJson<T>(path: string, fallback: T): T {
 export function loadSettings(): StoredSettings {
   const loaded = readJson<StoredSettings>(settingsPath(), DEFAULTS)
   loaded.ai = { ...DEFAULTS.ai, ...loaded.ai }
+  loaded.features = { ...DEFAULTS.features, ...loaded.features }
+  if (loaded.language !== 'en' && loaded.language !== 'pt') loaded.language = 'en'
   if (loaded.quotaMonth !== currentMonth()) {
     loaded.quotaMonth = currentMonth()
     loaded.ai.usedTokens = 0
@@ -120,6 +128,22 @@ export function updateSettings(update: SettingsUpdate): StoredSettings {
     settings.fontSize = Math.min(24, Math.max(10, update.fontSize))
   if (typeof update.wordWrap === 'boolean') settings.wordWrap = update.wordWrap
   if (typeof update.minimap === 'boolean') settings.minimap = update.minimap
+  if (update.language !== undefined) {
+    if (update.language !== 'en' && update.language !== 'pt') throw new Error('Idioma inválido.')
+    settings.language = update.language
+  }
+  if (update.features !== undefined) {
+    if (!update.features || typeof update.features !== 'object') {
+      throw new Error('Funcionalidades inválidas.')
+    }
+    for (const key of ['webSurface', 'github', 'skills'] as const) {
+      const value = update.features[key]
+      if (value !== undefined && typeof value !== 'boolean') {
+        throw new Error('Funcionalidade inválida.')
+      }
+      if (typeof value === 'boolean') settings.features[key] = value
+    }
+  }
   if (update.plan !== undefined) {
     if (update.plan !== 'free' && update.plan !== 'premium') throw new Error('Plano inválido.')
     settings.plan = update.plan
@@ -286,10 +310,12 @@ export function snapshot(): SettingsSnapshot {
   return {
     settings: {
       theme: settings.theme,
+      language: settings.language,
       fontSize: settings.fontSize,
       wordWrap: settings.wordWrap,
       minimap: settings.minimap,
       plan: settings.plan,
+      features: settings.features,
       ai: settings.ai
     },
     keyStorage: keyStorageMode(),

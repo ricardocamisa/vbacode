@@ -1,5 +1,65 @@
 # Changelog
 
+## Não lançado
+
+### Adicionado
+
+- **Hub de capacidades opcionais**: o ícone **Extensions** abre três separadores —
+  Features, Developer extensions e Skills. Web Surface e GitHub passam a ser
+  instaláveis e desinstaláveis, em vez de estarem sempre presentes.
+- **Extensões declarativas para developers VBA**: instalação de uma pasta com
+  `vbacode-extension.json`, comandos (`insertText`, `createModule`, `runMacro`),
+  snippets e templates na command palette. A API v1 não executa JavaScript
+  arbitrário; o exemplo está em `examples/hello-vba` e a referência em
+  [EXTENSIONS](docs/EXTENSIONS.md).
+- **Skills instaláveis**: pastas com `SKILL.md` (frontmatter opcional) que
+  alimentam o contexto do AI Assistant, com ativação, desativação, leitura e
+  remoção.
+- **GitHub / Source Control**: ligação por token pessoal guardado no processo
+  principal, lista de repositórios, deteção de repo, branch, ahead/behind,
+  alterações, commits recentes, commit de todas as alterações e push autenticado
+  para `origin`. Ver [GITHUB](docs/GITHUB.md).
+- **Inglês por omissão, português opcional**: `Settings → Language` alterna a
+  interface; o inglês cobre o shell, Welcome, StatusBar, Preferences, command
+  palette, Project Manager, Run & Compile e os novos painéis.
+- **Scroll horizontal nas abas**: muitas abas deixam de encolher ou de criar
+  scroll vertical; a barra aparece em baixo, com 4 px.
+
+- **Ribbon Designer na activity bar**: o designer de RibbonX passa a ter ícone
+  próprio, além de `View → Ribbon Designer` e da command palette, com estado
+  vazio e criação de Ribbon para projectos sem `customUI`.
+- **Extensões web no Web Surface**: importação de uma pasta local como
+  extensão do projecto (HTML/CSS/JS/JSON/SVG/Markdown), lista de ficheiros
+  editável, recarregamento a partir do disco, gravação do ficheiro activo na
+  pasta original e persistência local. A importação usa uma pasta autorizada
+  pelo processo principal e um token opaco; caminhos fora da raiz, links
+  simbólicos e ficheiros binários são rejeitados.
+- **Contexto web para a IA**: enquanto a Web Surface está aberta, o painel de
+  IA recebe os ficheiros da extensão (até 120 KB, com marca de truncagem) e
+  pode analisar ou propor edições ao HTML/CSS/JS em conjunto com o módulo VBA
+  activo.
+
+### Alterado
+
+- **Renomeação inline no Explorer**: duplo clique ou `F2` transforma o item
+  seleccionado num campo de edição; `Enter` confirma, `Escape` cancela e o
+  clique fora confirma. O popup de 380 px foi removido.
+- **Library**: deixa de ter largura fixa de 320 px e passa a respeitar a
+  largura do `sidebar-wrap`; o `overflow` fica contido e a consola mantém a
+  largura total.
+- **Web Surface opcional**: a feature vem desligada por omissão; quem já a usava
+  instala-a no hub de Extensions uma vez. Desinstalar esconde a vista sem apagar
+  a pasta web importada.
+- **Abas**: passam a `flex-wrap: nowrap` com scroll horizontal e cada aba
+  mantém largura própria, em vez de comprimir.
+
+### Corrigido
+
+- O painel de bibliotecas deixa de transbordar sobre a consola em layouts
+  estreitos.
+- O menu de contexto do Explorer volta a abrir a edição inline sem perder o
+  foco.
+
 ## 1.2.0 — 2026-12-07
 
 ### Adicionado

@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import {
+  Blocks,
   Files,
   GitBranch,
+  GitPullRequest as Github,
   Globe2,
   LayoutGrid,
+  LayoutTemplate,
   Minus,
   Moon,
   Search,
@@ -13,8 +16,10 @@ import {
   Sun,
   X
 } from 'lucide-react'
+import type { FeatureSettings } from '../../../shared/api'
+import { useI18n } from '../i18n'
 
-export type ShellView = 'files' | 'library' | 'ribbon' | 'web'
+export type ShellView = 'files' | 'library' | 'ribbon' | 'web' | 'extensions' | 'github'
 
 interface MenuAction {
   label: string
@@ -44,6 +49,7 @@ interface TitlebarProps {
   onQuickOpen: () => void
   onCommandPalette: () => void
   onRunMacro: () => void
+  features: FeatureSettings
 }
 
 type MenuName = 'file' | 'edit' | 'selection' | 'view'
@@ -128,6 +134,7 @@ function RestoreIcon(): React.JSX.Element {
 }
 
 export function Titlebar(props: TitlebarProps): React.JSX.Element {
+  const { t } = useI18n()
   const nativeControls = window.api.platform === 'win32'
   const [maximized, setMaximized] = useState(false)
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null)
@@ -182,6 +189,13 @@ export function Titlebar(props: TitlebarProps): React.JSX.Element {
     { label: 'Explorer', run: () => props.onShowView('files') },
     { label: 'Library', run: () => props.onShowView('library') },
     { label: 'Ribbon Designer', run: () => props.onShowView('ribbon') },
+    { label: 'Extensions', run: () => props.onShowView('extensions') },
+    ...(props.features.webSurface
+      ? [{ label: 'Web Surface', run: () => props.onShowView('web') }]
+      : []),
+    ...(props.features.github
+      ? [{ label: 'Source Control', run: () => props.onShowView('github') }]
+      : []),
     { label: '-' },
     { label: props.aiOpen ? 'Hide AI Assistant' : 'Show AI Assistant', run: props.onToggleAi },
     { label: 'Toggle Console', run: props.onToggleConsole },
@@ -246,8 +260,8 @@ export function Titlebar(props: TitlebarProps): React.JSX.Element {
 
       <div className="titlebar-actions">
         {props.dirtyCount > 0 ? (
-          <span className="dirty-indicator" title={`${props.dirtyCount} módulos por guardar`}>
-            {props.dirtyCount} por guardar
+          <span className="dirty-indicator" title={t('status.dirty', { count: props.dirtyCount })}>
+            {t('status.dirty', { count: props.dirtyCount })}
           </span>
         ) : null}
         <button
@@ -302,6 +316,7 @@ interface ActivityBarProps {
   view: ShellView
   hasProject: boolean
   problemCount: number
+  features: FeatureSettings
   onSelect: (view: ShellView) => void
   onSearch: () => void
   onManageProject: () => void
@@ -337,13 +352,15 @@ export function ActivityBar(props: ActivityBarProps): React.JSX.Element {
           </button>
         </>
       ) : null}
-      <button
-        className={`activity-item ${props.view === 'web' ? 'active' : ''}`}
-        title="Web Surface"
-        onClick={() => props.onSelect('web')}
-      >
-        <Globe2 size={19} />
-      </button>
+      {props.features.webSurface ? (
+        <button
+          className={`activity-item ${props.view === 'web' ? 'active' : ''}`}
+          title="Web Surface"
+          onClick={() => props.onSelect('web')}
+        >
+          <Globe2 size={19} />
+        </button>
+      ) : null}
       {props.hasProject ? (
         <button
           className={`activity-item ${props.view === 'library' ? 'active' : ''}`}
@@ -353,6 +370,31 @@ export function ActivityBar(props: ActivityBarProps): React.JSX.Element {
           <LayoutGrid size={19} />
         </button>
       ) : null}
+      {props.hasProject ? (
+        <button
+          className={`activity-item ${props.view === 'ribbon' ? 'active' : ''}`}
+          title="Ribbon Designer"
+          onClick={() => props.onSelect('ribbon')}
+        >
+          <LayoutTemplate size={19} />
+        </button>
+      ) : null}
+      {props.features.github ? (
+        <button
+          className={`activity-item ${props.view === 'github' ? 'active' : ''}`}
+          title="Source Control"
+          onClick={() => props.onSelect('github')}
+        >
+          <Github size={19} />
+        </button>
+      ) : null}
+      <button
+        className={`activity-item ${props.view === 'extensions' ? 'active' : ''}`}
+        title="Extensions"
+        onClick={() => props.onSelect('extensions')}
+      >
+        <Blocks size={19} />
+      </button>
       <div className="spacer" />
       <button className="activity-item bottom" title="Preferences" onClick={props.onOpenSettings}>
         <Settings size={19} />

@@ -1,0 +1,38 @@
+{
+  "id": "hello-vba",
+  "name": "Hello VBA",
+  "version": "1.0.0",
+  "publisher": "VBACODE examples",
+  "description": "Example declarative extension with one command and one module template.",
+  "apiVersion": "1",
+  "contributes": {
+    "commands": [
+      {
+        "id": "insert-debug-print",
+        "title": "Insert Debug.Print helper",
+        "description": "Adds a small, safe debugging helper at the cursor.",
+        "action": {
+          "type": "insertText",
+          "text": "Debug.Print \"[VBACODE] \" & Now"
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "id": "safe-array-loop",
+        "name": "Safe array loop",
+        "description": "Loop over a variant array with explicit bounds.",
+        "code": "Dim i As Long\nFor i = LBound(items) To UBound(items)\n    Debug.Print items(i)\nNext i"
+      }
+    ],
+    "templates": [
+      {
+        "id": "module-boilerplate",
+        "title": "Module boilerplate",
+        "kind": "module",
+        "suggestedName": "ExampleModule",
+        "code": "Option Explicit\n\nPublic Sub Main()\n    Debug.Print \"Hello from VBACODE\"\nEnd Sub"
+      }
+    ]
+  }
+}

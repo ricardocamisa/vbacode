@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Hammer, Loader2, Play, RefreshCw, X } from
 import type { VbeRunResult, VbeStatus } from '../../../shared/api'
 import type { VbaProject } from '../../../core/vba/model'
 import { listRunnableMacros } from '../../../core/vba/runtime'
+import { useI18n } from '../i18n'
 
 interface RunDialogProps {
   project: VbaProject
@@ -15,6 +16,7 @@ interface RunDialogProps {
 type Running = 'compile' | 'run' | null
 
 export function RunDialog(props: RunDialogProps): React.JSX.Element {
+  const { t } = useI18n()
   const macros = useMemo(() => listRunnableMacros(props.project), [props.project])
   const [selected, setSelected] = useState(macros[0]?.qualified ?? '')
   const [status, setStatus] = useState<VbeStatus | null>(null)
@@ -29,7 +31,7 @@ export function RunDialog(props: RunDialogProps): React.JSX.Element {
       .status()
       .then(setStatus)
       .catch((reason: unknown) =>
-        setStatusError(reason instanceof Error ? reason.message : 'Falha ao contactar o Excel.')
+        setStatusError(reason instanceof Error ? reason.message : t('run.excelError'))
       )
   }
 
@@ -42,12 +44,12 @@ export function RunDialog(props: RunDialogProps): React.JSX.Element {
       })
       .catch((reason: unknown) => {
         if (!cancelled)
-          setStatusError(reason instanceof Error ? reason.message : 'Falha ao contactar o Excel.')
+          setStatusError(reason instanceof Error ? reason.message : t('run.excelError'))
       })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [t])
 
   const blocked = props.blockingErrors > 0
   const available = Boolean(status?.available)
@@ -57,13 +59,11 @@ export function RunDialog(props: RunDialogProps): React.JSX.Element {
     if (!available || blocked || running) return
     setRunning(mode)
     setResult(null)
-    props.onLog(
-      mode === 'compile' ? '[VBE] A compilar o projecto no Excel…' : `[VBE] A executar ${selected}…`
-    )
+    props.onLog(mode === 'compile' ? t('run.compileLog') : t('run.runLog', { macro: selected }))
     try {
       const saved = await props.onSave()
       if (!saved) {
-        props.onLog('[VBE] Execução cancelada: o projecto não foi guardado.')
+        props.onLog(t('run.canceledLog'))
         return
       }
       const response = await window.api.vbe.run({
@@ -73,7 +73,7 @@ export function RunDialog(props: RunDialogProps): React.JSX.Element {
       setResult(response)
       props.onLog(`[VBE] ${response.ok ? 'OK' : 'ERRO'} (${response.code}) ${response.message}`)
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : 'Falha na ponte VBE.'
+      const message = reason instanceof Error ? reason.message : t('run.bridgeError')
       props.onLog(`[VBE] ERRO ${message}`)
       setResult({
         ok: false,
@@ -91,22 +91,16 @@ export function RunDialog(props: RunDialogProps): React.JSX.Element {
     <div className="overlay" onClick={props.onClose}>
       <div className="dialog run-dialog" onClick={(event) => event.stopPropagation()}>
         <div className="dialog-header">
-          <h3>Run &amp; Compile</h3>
-          <button className="icon-btn" onClick={props.onClose} title="Fechar">
+          <h3>{t('run.title')}</h3>
+          <button className="icon-btn" onClick={props.onClose} title={t('run.close')}>
             <X size={15} />
           </button>
         </div>
         <div className="dialog-body">
           <div className="run-status">
             <span className={`run-dot ${available ? 'online' : 'offline'}`} />
-            <span>
-              {status
-                ? status.message
-                : statusError
-                  ? statusError
-                  : 'A contactar o Microsoft Excel…'}
-            </span>
-            <button className="icon-btn" onClick={refreshStatus} title="Voltar a verificar">
+            <span>{status ? status.message : statusError ? statusError : t('run.contacting')}</span>
+            <button className="icon-btn" onClick={refreshStatus} title={t('run.recheck')}>
               <RefreshCw size={13} />
             </button>
           </div>
@@ -114,10 +108,8 @@ export function RunDialog(props: RunDialogProps): React.JSX.Element {
           {status?.available ? (
             <>
               <fieldset>
-                <legend>Compilar</legend>
-                <p className="run-help">
-                  Compila o projecto guardado no VBE real do Excel. As macros não são executadas.
-                </p>
+                <legend>{t('run.compile')}</legend>
+                <p className="run-help">{t('run.compileHelp')}</p>
                 <button
                   className="btn"
                   disabled={!available || blocked || Boolean(running)}
@@ -128,20 +120,18 @@ export function RunDialog(props: RunDialogProps): React.JSX.Element {
                   ) : (
                     <Hammer size={13} />
                   )}
-                  Compile project
+                  {t('run.compileButton')}
                 </button>
               </fieldset>
 
               <fieldset>
-                <legend>Executar macro</legend>
+                <legend>{t('run.runMacro')}</legend>
                 {macros.length === 0 ? (
-                  <p className="run-help">
-                    Não há procedimentos públicos sem parâmetros em módulos standard.
-                  </p>
+                  <p className="run-help">{t('run.noMacros')}</p>
                 ) : (
                   <>
                     <label className="run-label" htmlFor="run-macro">
-                      Macro
+                      {t('run.macro')}
                     </label>
                     <select
                       id="run-macro"
@@ -156,11 +146,7 @@ export function RunDialog(props: RunDialogProps): React.JSX.Element {
                         </option>
                       ))}
                     </select>
-                    <p className="run-help">
-                      A macro corre numa instância invisível do Excel. O livro é fechado sem guardar
-                      alterações no fim. Caixas de diálogo (MsgBox/InputBox) podem bloquear; o
-                      processo é terminado após 60 segundos.
-                    </p>
+                    <p className="run-help">{t('run.runHelp')}</p>
                     <button
                       className="btn primary"
                       disabled={!canRun}
@@ -171,7 +157,7 @@ export function RunDialog(props: RunDialogProps): React.JSX.Element {
                       ) : (
                         <Play size={13} />
                       )}
-                      Run macro
+                      {t('run.runButton')}
                     </button>
                   </>
                 )}
@@ -180,10 +166,7 @@ export function RunDialog(props: RunDialogProps): React.JSX.Element {
               {blocked ? (
                 <div className="run-banner warning">
                   <AlertTriangle size={14} />
-                  <span>
-                    Existem {props.blockingErrors} erro(s) de análise. Corrija-os antes de compilar
-                    ou executar para evitar uma caixa modal do VBE.
-                  </span>
+                  <span>{t('run.blocked', { count: props.blockingErrors })}</span>
                 </div>
               ) : null}
 
@@ -199,11 +182,7 @@ export function RunDialog(props: RunDialogProps): React.JSX.Element {
           ) : (
             <div className="run-banner warning">
               <AlertTriangle size={14} />
-              <span>
-                A execução usa automação COM. Instale o Microsoft Excel no Windows e active
-                <strong> Trust access to the VBA project object model</strong> no Centro de
-                Confiança.
-              </span>
+              <span>{t('run.unavailable')}</span>
             </div>
           )}
         </div>

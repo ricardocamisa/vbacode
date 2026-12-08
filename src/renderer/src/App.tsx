@@ -19,14 +19,17 @@ import { CommandPalette, type CommandAction } from './components/CommandPalette'
 import { RunDialog } from './components/RunDialog'
 import { RibbonDesigner } from './components/RibbonDesigner'
 import { LibraryPanel } from './components/LibraryPanel'
-import { WebSurface } from './components/WebSurface'
+import { WebSurface, type WebContextFile } from './components/WebSurface'
+import { ExtensionsPanel } from './components/ExtensionsPanel'
+import { GitHubPanel } from './components/GitHubPanel'
 import { Welcome } from './components/Welcome'
 import { StatusBar } from './components/StatusBar'
 import { Splitter } from './components/Splitter'
 import { ProjectHealthDialog } from './components/ProjectHealthDialog'
 import { ProjectProvider, useProject, useProjectState } from './hooks/useProject'
 import { SettingsProvider, useSettings, useSettingsState } from './hooks/useSettings'
-import type { BackupInfo, RecentProject } from '../../shared/api'
+import { I18nProvider, useI18n } from './i18n'
+import type { BackupInfo, InstalledExtension, RecentProject } from '../../shared/api'
 import { exportModuleText, moduleFileName } from '../../core/vba/project'
 import { applyTemplatePlaceholders, type LibraryEntry } from '../../core/vba/library'
 
@@ -59,6 +62,7 @@ function readLayout(): LayoutState {
 
 function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
   const project = useProject()
+  const { t, locale } = useI18n()
   const [recent, setRecent] = useState<RecentProject[]>([])
   const [backups, setBackups] = useState<BackupInfo[]>([])
   const [backupsError, setBackupsError] = useState<string | null>(null)
@@ -77,12 +81,12 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
         setBackupsError(null)
       })
       .catch((reason: unknown) =>
-        setBackupsError(reason instanceof Error ? reason.message : 'Falha ao listar versões.')
+        setBackupsError(reason instanceof Error ? reason.message : t('project.listVersionsFailed'))
       )
-  }, [project.project])
+  }, [project.project, t])
 
   const formatBackupDate = (value: number): string =>
-    new Intl.DateTimeFormat('pt-PT', {
+    new Intl.DateTimeFormat(locale === 'pt' ? 'pt-PT' : 'en-US', {
       dateStyle: 'short',
       timeStyle: 'short'
     }).format(new Date(value))
@@ -91,7 +95,7 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
     <div className="overlay" onClick={onClose}>
       <div className="dialog" onClick={(event) => event.stopPropagation()}>
         <div className="dialog-header">
-          <h3>Projecto</h3>
+          <h3>{t('project.title')}</h3>
           <button className="icon-btn" onClick={onClose}>
             <X size={15} />
           </button>
@@ -99,14 +103,17 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
         <div className="dialog-body">
           {project.project ? (
             <fieldset>
-              <legend>Projecto actual</legend>
+              <legend>{t('project.current')}</legend>
               <div className="field">
                 <label>{project.fileName}</label>
                 <span className="help mono">{project.path}</span>
               </div>
               <div className="note">
-                {project.project.modules.length} módulos · code page {project.project.codePage} ·
-                leitura {project.readMs ?? '—'} ms
+                {t('project.modulesMeta', {
+                  count: project.project.modules.length,
+                  codePage: project.project.codePage,
+                  ms: project.readMs ?? '—'
+                })}
               </div>
               {project.warnings.length > 0 ? (
                 <div className="note" style={{ color: 'var(--warning)' }}>
@@ -117,34 +124,32 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
               ) : null}
               <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                 <button className="btn primary" onClick={() => void project.save()}>
-                  <Save size={13} /> Guardar
+                  <Save size={13} /> {t('common.save')}
                 </button>
                 <button className="btn" onClick={() => void project.save(true)}>
-                  Guardar como…
+                  {t('project.saveAs')}
                 </button>
                 <button className="btn" onClick={() => void project.exportAll()}>
-                  <Download size={13} /> Exportar módulos
+                  <Download size={13} /> {t('project.exportModules')}
                 </button>
                 <button className="btn" onClick={() => void project.exportAddin()}>
-                  Exportar .xlam
+                  {t('project.exportAddin')}
                 </button>
                 <button
                   className="btn"
-                  title="Abrir o ficheiro actual com a aplicação associada (Excel)"
+                  title={t('project.openInExcelTitle')}
                   onClick={() => {
                     setExcelError(null)
                     void window.api.project
                       .openInExcel()
                       .catch((reason: unknown) =>
                         setExcelError(
-                          reason instanceof Error
-                            ? reason.message
-                            : 'Não foi possível abrir no Excel.'
+                          reason instanceof Error ? reason.message : t('project.openExcelFailed')
                         )
                       )
                   }}
                 >
-                  <ExternalLink size={13} /> Abrir no Excel
+                  <ExternalLink size={13} /> {t('project.openInExcel')}
                 </button>
                 <button
                   className="btn danger"
@@ -153,7 +158,7 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
                     onClose()
                   }}
                 >
-                  <DoorClosed size={13} /> Fechar projecto
+                  <DoorClosed size={13} /> {t('project.close')}
                 </button>
               </div>
               {excelError ? (
@@ -163,22 +168,20 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
               ) : null}
             </fieldset>
           ) : (
-            <div className="note">Nenhum projecto aberto. Abra um ficheiro Office com VBA.</div>
+            <div className="note">{t('project.none')}</div>
           )}
 
           {project.project ? (
             <fieldset>
               <legend>
-                <History size={13} /> Versões anteriores
+                <History size={13} /> {t('project.backups')}
               </legend>
               {backupsError ? (
                 <div className="note" style={{ color: 'var(--danger)' }}>
                   {backupsError}
                 </div>
               ) : backups.length === 0 ? (
-                <div className="note">
-                  Ainda não existem cópias. É criada uma antes de cada gravação.
-                </div>
+                <div className="note">{t('project.backupsEmpty')}</div>
               ) : (
                 <div className="backup-list">
                   {backups.map((backup) => (
@@ -192,17 +195,13 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
                       <button
                         className="btn"
                         disabled={project.busy}
-                        title="Substituir o projecto actual por esta versão"
+                        title={t('project.restoreTitle')}
                         onClick={() => {
-                          if (
-                            window.confirm(
-                              'Restaurar esta versão? O estado actual será copiado para backups antes da substituição.'
-                            )
-                          )
+                          if (window.confirm(t('project.restoreConfirm')))
                             void project.restoreBackup(backup.path)
                         }}
                       >
-                        <RotateCcw size={13} /> Restaurar
+                        <RotateCcw size={13} /> {t('project.restore')}
                       </button>
                     </div>
                   ))}
@@ -212,13 +211,13 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
           ) : null}
 
           <fieldset>
-            <legend>Abrir</legend>
+            <legend>{t('project.open')}</legend>
             <button className="btn primary" onClick={() => void project.open()}>
-              <FolderOpen size={13} /> Abrir projecto com VBA
+              <FolderOpen size={13} /> {t('project.openWithVba')}
             </button>
             {recent.length > 0 ? (
               <div style={{ marginTop: 10 }}>
-                <div className="tree-section-label">Recentes</div>
+                <div className="tree-section-label">{t('project.recent')}</div>
                 {recent.map((item) => (
                   <button
                     key={item.path}
@@ -234,12 +233,7 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
               </div>
             ) : null}
           </fieldset>
-          <div className="note">
-            A eliminação de módulos remove o stream, o designer associado (quando existe), a entrada
-            no índice binário e a declaração no PROJECT. A escrita é validada por releitura antes de
-            substituir o ficheiro; a versão anterior fica disponível acima. A importação de
-            formulários traz apenas o código: o designer binário não é reconstruído.
-          </div>
+          <div className="note">{t('project.note')}</div>
         </div>
       </div>
     </div>
@@ -249,6 +243,7 @@ function ManageProjectDialog({ onClose }: { onClose: () => void }): React.JSX.El
 function Shell(): React.JSX.Element {
   const settings = useSettings()
   const project = useProject()
+  const { t } = useI18n()
   const [view, setView] = useState<ShellView>('files')
   const [aiOpen, setAiOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -260,6 +255,11 @@ function Shell(): React.JSX.Element {
   const [runOpen, setRunOpen] = useState(false)
   const [problemsCollapsed, setProblemsCollapsed] = useState(false)
   const [cursor, setCursor] = useState({ line: 1, column: 1 })
+  const [webContextFiles, setWebContextFiles] = useState<WebContextFile[] | null>(null)
+  const [extensions, setExtensions] = useState<InstalledExtension[]>([])
+  const [shellToast, setShellToast] = useState<{ text: string; kind: 'info' | 'error' } | null>(
+    null
+  )
 
   const activeModule =
     project.project?.modules.find((module) => module.id === project.activeId) ?? null
@@ -280,6 +280,35 @@ function Shell(): React.JSX.Element {
   useEffect(() => {
     localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout))
   }, [layout])
+
+  const notify = (text: string, kind: 'info' | 'error' = 'info'): void => {
+    setShellToast({ text, kind })
+    window.setTimeout(() => setShellToast(null), 5000)
+  }
+
+  useEffect(() => {
+    const load = (): void => {
+      void window.api.extensions
+        .list()
+        .then(setExtensions)
+        .catch(() => setExtensions([]))
+    }
+    load()
+    const onChange = (): void => load()
+    window.addEventListener('vbacode:extensions-changed', onChange)
+    return () => window.removeEventListener('vbacode:extensions-changed', onChange)
+  }, [])
+
+  useEffect(() => {
+    if (!settings.snapshot) return
+    const features = settings.snapshot.settings.features
+    if (!features.webSurface && view === 'web') {
+      queueMicrotask(() => setView('files'))
+    }
+    if (!features.github && view === 'github') {
+      queueMicrotask(() => setView('files'))
+    }
+  }, [settings.snapshot, view])
 
   const resolvedTheme: 'dark' | 'light' =
     settings.snapshot?.settings.theme === 'light' ||
@@ -427,102 +456,159 @@ function Shell(): React.JSX.Element {
   if (!settings.snapshot) {
     return (
       <div className="empty-state" style={{ background: 'var(--bg)' }}>
-        <h2>A carregar preferências…</h2>
+        <h2>{t('loading.settings')}</h2>
         {settings.error ? <p>{settings.error}</p> : null}
       </div>
     )
   }
+  const snapshot = settings.snapshot
 
   const commands: CommandAction[] = [
     {
       id: 'open',
-      label: 'Abrir projecto',
-      detail: 'Escolher um .xlsm, .xlsb, .xlam ou .xls',
+      label: t('cmd.open'),
+      detail: t('cmd.openDetail'),
       shortcut: 'Ctrl+O',
       run: () => void project.open()
     },
     {
       id: 'save',
-      label: 'Guardar projecto',
+      label: t('cmd.save'),
       shortcut: 'Ctrl+S',
       run: () => void project.save()
     },
     {
       id: 'save-as',
-      label: 'Guardar como…',
+      label: t('cmd.saveAs'),
       shortcut: 'Ctrl+Shift+S',
       run: () => void project.save(true)
     },
     {
       id: 'run',
-      label: 'Compilar e executar macro',
-      detail: 'Runner VBE real do Excel',
+      label: t('cmd.run'),
+      detail: t('cmd.runDetail'),
       shortcut: 'F5',
       run: () => setRunOpen(true)
     },
     {
       id: 'format',
-      label: 'Formatar módulo activo',
+      label: t('cmd.format'),
       shortcut: 'Shift+Alt+F',
       run: () => project.formatActive()
     },
     {
       id: 'search',
-      label: 'Pesquisar no projecto',
-      detail: 'Módulos, símbolos e linhas de código',
+      label: t('cmd.search'),
+      detail: t('cmd.searchDetail'),
       shortcut: 'Ctrl+Shift+F',
       run: () => setQuickOpen(true)
     },
     {
       id: 'health',
-      label: 'Project Health',
-      detail: 'Diagnóstico de integridade e compatibilidade',
+      label: t('cmd.health'),
+      detail: t('cmd.healthDetail'),
       shortcut: 'Ctrl+Shift+H',
       run: () => setHealthOpen(true)
     },
     {
       id: 'export-modules',
-      label: 'Exportar todos os módulos',
+      label: t('cmd.exportModules'),
       run: () => void project.exportAll()
     },
     {
       id: 'export-addin',
-      label: 'Exportar suplemento .xlam',
+      label: t('cmd.exportAddin'),
       run: () => void project.exportAddin()
     },
     {
       id: 'web-surface',
-      label: 'Abrir Web Surface',
-      detail: 'HTML/CSS/JS ligado ao projecto',
-      run: () => setView('web')
+      label: t('cmd.web'),
+      detail: t('cmd.webDetail'),
+      run: () => {
+        if (snapshot.settings.features.webSurface) setView('web')
+        else setView('extensions')
+      }
     },
     {
       id: 'ribbon',
-      label: 'Abrir Ribbon Designer',
+      label: t('cmd.ribbon'),
       run: () => setView('ribbon')
     },
     {
+      id: 'extensions',
+      label: t('extensions.title'),
+      run: () => setView('extensions')
+    },
+    {
+      id: 'github',
+      label: t('github.title'),
+      run: () => setView('github')
+    },
+    {
       id: 'console',
-      label: problemsCollapsed ? 'Mostrar consola' : 'Ocultar consola',
+      label: problemsCollapsed ? t('cmd.consoleShow') : t('cmd.consoleHide'),
       shortcut: 'Ctrl+J',
       run: () => setProblemsCollapsed((current) => !current)
     },
     {
       id: 'ai',
-      label: aiOpen ? 'Ocultar AI Assistant' : 'Mostrar AI Assistant',
+      label: aiOpen ? t('cmd.aiHide') : t('cmd.aiShow'),
       run: () => setAiOpen((current) => !current)
     },
     {
       id: 'settings',
-      label: 'Abrir preferências',
+      label: t('cmd.settings'),
       shortcut: 'Ctrl+,',
       run: () => setSettingsOpen(true)
     },
     {
       id: 'manage',
-      label: 'Gerir projecto e versões',
+      label: t('cmd.manage'),
       run: () => setManageOpen(true)
-    }
+    },
+    ...extensions
+      .filter((extension) => extension.enabled)
+      .flatMap((extension): CommandAction[] => {
+        const commands = extension.manifest.contributes?.commands ?? []
+        const snippets = extension.manifest.contributes?.snippets ?? []
+        const templates = extension.manifest.contributes?.templates ?? []
+        return [
+          ...commands.map((command) => ({
+            id: `ext:${extension.manifest.id}:${command.id}`,
+            label: `${command.title} · ${extension.manifest.name}`,
+            detail: command.description,
+            run: () => {
+              if (command.action.type === 'insertText') insertSnippet(command.action.text)
+              else if (command.action.type === 'createModule') {
+                project.createModuleFromTemplate(
+                  command.action.name,
+                  command.action.code,
+                  command.action.kind
+                )
+              } else {
+                void runSurfaceMacro(command.action.macro)
+              }
+            }
+          })),
+          ...snippets.map((snippet) => ({
+            id: `ext:${extension.manifest.id}:snippet:${snippet.id}`,
+            label: `${snippet.name} · ${extension.manifest.name}`,
+            detail: snippet.description ?? 'Snippet',
+            run: () => insertSnippet(snippet.code)
+          })),
+          ...templates.map((template) => ({
+            id: `ext:${extension.manifest.id}:template:${template.id}`,
+            label: `${template.title} · ${extension.manifest.name}`,
+            detail: 'Template',
+            run: () =>
+              project.createModuleFromTemplate(
+                template.suggestedName ?? template.title,
+                template.code,
+                template.kind
+              )
+          }))
+        ]
+      })
   ]
 
   return (
@@ -541,7 +627,7 @@ function Shell(): React.JSX.Element {
         onToggleAi={() => setAiOpen((current) => !current)}
         onOpenSettings={() => setSettingsOpen(true)}
         onToggleTheme={() => {
-          const current = settings.snapshot?.settings.theme
+          const current = snapshot.settings.theme
           const resolved =
             current === 'system'
               ? document.documentElement.dataset.theme === 'light'
@@ -561,6 +647,7 @@ function Shell(): React.JSX.Element {
         onRunMacro={() => {
           if (project.project) setRunOpen(true)
         }}
+        features={snapshot.settings.features}
       />
 
       <div className="workspace">
@@ -568,6 +655,7 @@ function Shell(): React.JSX.Element {
           view={view}
           hasProject={Boolean(project.project)}
           problemCount={problemCount}
+          features={snapshot.settings.features}
           onSelect={setView}
           onSearch={() => {
             if (project.project) setQuickOpen(true)
@@ -621,11 +709,25 @@ function Shell(): React.JSX.Element {
         ) : null}
 
         <div className="main">
-          {view === 'web' ? (
+          {view === 'extensions' ? (
+            <ExtensionsPanel
+              features={snapshot.settings.features}
+              onFeatureChange={async (patch) => {
+                const features = { ...snapshot.settings.features, ...patch }
+                await settings.update({ features })
+              }}
+              onOpenWeb={() => setView('web')}
+              onOpenGithub={() => setView('github')}
+              onNotify={notify}
+            />
+          ) : view === 'github' ? (
+            <GitHubPanel projectPath={project.path} onNotify={notify} />
+          ) : view === 'web' ? (
             <WebSurface
               modules={project.project?.modules ?? []}
               onRunMacro={runSurfaceMacro}
               onLog={project.appendRuntimeLog}
+              onContextChange={setWebContextFiles}
             />
           ) : view === 'ribbon' ? (
             <RibbonDesigner
@@ -640,7 +742,9 @@ function Shell(): React.JSX.Element {
             <Welcome
               onOpen={() => void project.open()}
               onOpenPath={(path) => void project.openPath(path)}
-              onShowWeb={() => setView('web')}
+              onShowWeb={() =>
+                setView(snapshot.settings.features.webSurface ? 'web' : 'extensions')
+              }
               onOpenSettings={() => setSettingsOpen(true)}
             />
           ) : (
@@ -648,8 +752,8 @@ function Shell(): React.JSX.Element {
               <Suspense
                 fallback={
                   <div className="empty-state editor-loading">
-                    <h2>A carregar editor…</h2>
-                    <p>Monaco e análise VBA são carregados apenas quando há um projecto.</p>
+                    <h2>{t('loading.editor')}</h2>
+                    <p>{t('loading.editorDetail')}</p>
                   </div>
                 }
               >
@@ -660,8 +764,8 @@ function Shell(): React.JSX.Element {
                   dirty={project.dirty}
                   diagnostics={project.diagnostics}
                   reveal={project.reveal}
-                  settings={settings.snapshot.settings}
-                  aiReady={settings.snapshot.providers.some((provider) => provider.hasKey)}
+                  settings={snapshot.settings}
+                  aiReady={snapshot.providers.some((provider) => provider.hasKey)}
                   onSelect={project.setActive}
                   onCloseTab={project.closeTab}
                   onChange={project.updateContent}
@@ -713,9 +817,10 @@ function Shell(): React.JSX.Element {
             />
             <div className="ai-wrap" style={{ width: layout.ai }}>
               <AiPanel
-                snapshot={settings.snapshot}
+                snapshot={snapshot}
                 module={activeModule}
                 diagnostics={activeDiagnostics}
+                webFiles={webContextFiles}
                 onOpenSettings={() => setSettingsOpen(true)}
               />
             </div>
@@ -745,10 +850,18 @@ function Shell(): React.JSX.Element {
           {project.notification.text}
         </button>
       ) : null}
+      {shellToast ? (
+        <button
+          className={`toast shell-toast ${shellToast.kind === 'error' ? 'error' : ''}`}
+          onClick={() => setShellToast(null)}
+        >
+          {shellToast.text}
+        </button>
+      ) : null}
 
       {settingsOpen ? (
         <SettingsDialog
-          snapshot={settings.snapshot}
+          snapshot={snapshot}
           onClose={() => setSettingsOpen(false)}
           onUpdate={settings.update}
           onSetKey={settings.setApiKey}
@@ -791,9 +904,11 @@ export default function App(): React.JSX.Element {
   const project = useProjectState()
   return (
     <SettingsProvider value={settings}>
-      <ProjectProvider value={project}>
-        <Shell />
-      </ProjectProvider>
+      <I18nProvider locale={settings.snapshot?.settings.language ?? 'en'}>
+        <ProjectProvider value={project}>
+          <Shell />
+        </ProjectProvider>
+      </I18nProvider>
     </SettingsProvider>
   )
 }

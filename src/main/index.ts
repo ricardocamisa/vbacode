@@ -35,6 +35,31 @@ import {
   saveProject
 } from './services/projects'
 import { cancel, clearCache, completeInline, streamChat } from './services/ai'
+import { importWebFolder, readWebFolder, saveWebFile } from './services/webExtension'
+import {
+  installExtensionFolder,
+  listExtensions,
+  removeExtension,
+  setExtensionEnabled
+} from './services/extensions'
+import {
+  installSkillFolder,
+  listSkills,
+  readSkill,
+  removeSkill,
+  setSkillEnabled,
+  skillContext
+} from './services/skills'
+import {
+  clearGitHubToken,
+  commitProject,
+  githubStatus,
+  listRepositories,
+  openGitHubUrl,
+  pushProject,
+  setGitHubToken,
+  sourceControlStatus
+} from './services/github'
 import { vbeRun, vbeStatus } from './services/vbe'
 import { currentProjectInfo } from './services/projects'
 import { recentProjects, setApiKey, snapshot, updateSettings } from './services/settings'
@@ -354,6 +379,133 @@ function registerAppIpc(): void {
     assertTrustedSender(event)
     if (typeof text !== 'string' || text.length > 64_000) throw new Error('Texto inválido.')
     clipboard.writeText(text)
+  })
+
+  ipcMain.handle(IPC.webImportFolder, (event) => {
+    const win = trustedWindow(event)
+    return importWebFolder(win)
+  })
+
+  ipcMain.handle(IPC.webReadFolder, (event, token: unknown) => {
+    assertTrustedSender(event)
+    if (typeof token !== 'string' || token.length > 80) throw new Error('Token inválido.')
+    return readWebFolder(token)
+  })
+
+  ipcMain.handle(
+    IPC.webSaveFile,
+    (event, token: unknown, relativePath: unknown, content: unknown) => {
+      assertTrustedSender(event)
+      if (typeof token !== 'string' || token.length > 80) throw new Error('Token inválido.')
+      if (typeof relativePath !== 'string' || relativePath.length > 240) {
+        throw new Error('Caminho inválido.')
+      }
+      if (typeof content !== 'string') throw new Error('Conteúdo inválido.')
+      return saveWebFile(token, relativePath, content)
+    }
+  )
+
+  ipcMain.handle(IPC.extensionsList, (event) => {
+    assertTrustedSender(event)
+    return listExtensions()
+  })
+
+  ipcMain.handle(IPC.extensionsInstallFolder, (event) => {
+    const win = trustedWindow(event)
+    return installExtensionFolder(win)
+  })
+
+  ipcMain.handle(IPC.extensionsSetEnabled, (event, id: unknown, enabled: unknown) => {
+    assertTrustedSender(event)
+    if (typeof id !== 'string' || id.length > 80) throw new Error('Extensão inválida.')
+    if (typeof enabled !== 'boolean') throw new Error('Estado inválido.')
+    return setExtensionEnabled(id, enabled)
+  })
+
+  ipcMain.handle(IPC.extensionsRemove, (event, id: unknown) => {
+    assertTrustedSender(event)
+    if (typeof id !== 'string' || id.length > 80) throw new Error('Extensão inválida.')
+    return removeExtension(id)
+  })
+
+  ipcMain.handle(IPC.skillsList, (event) => {
+    assertTrustedSender(event)
+    return listSkills()
+  })
+
+  ipcMain.handle(IPC.skillsInstallFolder, (event) => {
+    const win = trustedWindow(event)
+    return installSkillFolder(win)
+  })
+
+  ipcMain.handle(IPC.skillsSetEnabled, (event, id: unknown, enabled: unknown) => {
+    assertTrustedSender(event)
+    if (typeof id !== 'string' || id.length > 80) throw new Error('Skill inválida.')
+    if (typeof enabled !== 'boolean') throw new Error('Estado inválido.')
+    return setSkillEnabled(id, enabled)
+  })
+
+  ipcMain.handle(IPC.skillsRemove, (event, id: unknown) => {
+    assertTrustedSender(event)
+    if (typeof id !== 'string' || id.length > 80) throw new Error('Skill inválida.')
+    return removeSkill(id)
+  })
+
+  ipcMain.handle(IPC.skillsContext, (event) => {
+    assertTrustedSender(event)
+    return skillContext()
+  })
+
+  ipcMain.handle(IPC.skillsRead, (event, id: unknown) => {
+    assertTrustedSender(event)
+    if (typeof id !== 'string' || id.length > 80) throw new Error('Skill inválida.')
+    return readSkill(id)
+  })
+
+  ipcMain.handle(IPC.githubStatus, (event) => {
+    assertTrustedSender(event)
+    return githubStatus()
+  })
+
+  ipcMain.handle(IPC.githubSetToken, (event, token: unknown) => {
+    assertTrustedSender(event)
+    if (typeof token !== 'string' || token.length > 255) throw new Error('Token inválido.')
+    return setGitHubToken(token)
+  })
+
+  ipcMain.handle(IPC.githubClearToken, (event) => {
+    assertTrustedSender(event)
+    clearGitHubToken()
+  })
+
+  ipcMain.handle(IPC.githubRepositories, (event) => {
+    assertTrustedSender(event)
+    return listRepositories()
+  })
+
+  ipcMain.handle(IPC.githubRepoStatus, (event, path: unknown) => {
+    assertTrustedSender(event)
+    if (typeof path !== 'string' || path.length > 4096) throw new Error('Projecto inválido.')
+    return sourceControlStatus(path)
+  })
+
+  ipcMain.handle(IPC.githubCommit, (event, path: unknown, message: unknown) => {
+    assertTrustedSender(event)
+    if (typeof path !== 'string' || path.length > 4096) throw new Error('Projecto inválido.')
+    if (typeof message !== 'string') throw new Error('Mensagem inválida.')
+    return commitProject(path, message)
+  })
+
+  ipcMain.handle(IPC.githubPush, (event, path: unknown) => {
+    assertTrustedSender(event)
+    if (typeof path !== 'string' || path.length > 4096) throw new Error('Projecto inválido.')
+    return pushProject(path)
+  })
+
+  ipcMain.handle(IPC.githubOpenUrl, (event, url: unknown) => {
+    assertTrustedSender(event)
+    if (typeof url !== 'string') throw new Error('URL inválida.')
+    return openGitHubUrl(url)
   })
 }
 

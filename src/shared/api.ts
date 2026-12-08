@@ -166,22 +166,35 @@ export interface AiInlineResult {
   cached: boolean
 }
 
+export type AppLanguage = 'en' | 'pt'
+
+/** Optional capabilities the user explicitly installs/enables. */
+export interface FeatureSettings {
+  webSurface: boolean
+  github: boolean
+  skills: boolean
+}
+
 export interface AppSettings {
   theme: 'dark' | 'light' | 'system'
+  language: AppLanguage
   fontSize: number
   wordWrap: boolean
   minimap: boolean
   ai: AiSettings
   plan: 'free' | 'premium'
+  features: FeatureSettings
 }
 
 export interface SettingsUpdate {
   theme?: AppSettings['theme']
+  language?: AppLanguage
   fontSize?: number
   wordWrap?: boolean
   minimap?: boolean
   plan?: AppSettings['plan']
   ai?: Partial<AiSettings>
+  features?: Partial<FeatureSettings>
 }
 
 export interface SettingsSnapshot {
@@ -193,6 +206,143 @@ export interface SettingsSnapshot {
 export interface ImportFileRequest {
   /** Restrict the dialog to module source files. */
   kind: 'modules'
+}
+
+/** A text file imported from a local web project/extension folder. */
+export interface WebExtensionFile {
+  /** Path relative to the extension root, using forward slashes. */
+  path: string
+  name: string
+  content: string
+  size: number
+}
+
+export interface WebExtensionImport {
+  /** Opaque handle kept by the main process; required to read or save files. */
+  token: string
+  root: string
+  name: string
+  files: WebExtensionFile[]
+  skipped: number
+}
+
+export type ExtensionAction =
+  | { type: 'insertText'; text: string }
+  | { type: 'createModule'; name: string; kind: 'module' | 'class'; code: string }
+  | { type: 'runMacro'; macro: string }
+
+export interface ExtensionCommand {
+  id: string
+  title: string
+  description?: string
+  action: ExtensionAction
+}
+
+export interface ExtensionSnippet {
+  id: string
+  name: string
+  description?: string
+  code: string
+}
+
+export interface ExtensionTemplate {
+  id: string
+  title: string
+  kind: 'module' | 'class'
+  code: string
+  suggestedName?: string
+}
+
+export interface VbaExtensionManifest {
+  id: string
+  name: string
+  version: string
+  publisher?: string
+  description?: string
+  apiVersion?: string
+  contributes?: {
+    commands?: ExtensionCommand[]
+    snippets?: ExtensionSnippet[]
+    templates?: ExtensionTemplate[]
+  }
+}
+
+export interface InstalledExtension {
+  manifest: VbaExtensionManifest
+  path: string
+  enabled: boolean
+  installedAt: number
+}
+
+export interface InstallExtensionResult {
+  extension: InstalledExtension
+  warnings: string[]
+}
+
+export interface SkillInfo {
+  id: string
+  name: string
+  description: string
+  path: string
+  enabled: boolean
+  installedAt: number
+}
+
+export interface InstallSkillResult {
+  skill: SkillInfo
+  warnings: string[]
+}
+
+export interface SkillContent {
+  id: string
+  name: string
+  content: string
+}
+
+export interface GitHubUser {
+  login: string
+  name: string | null
+  avatarUrl: string
+  htmlUrl: string
+}
+
+export interface GitHubStatus {
+  connected: boolean
+  user: GitHubUser | null
+}
+
+export interface GitHubRepository {
+  fullName: string
+  name: string
+  owner: string
+  private: boolean
+  defaultBranch: string
+  htmlUrl: string
+  updatedAt: string
+}
+
+export interface GitChange {
+  path: string
+  status: string
+}
+
+export interface GitCommitSummary {
+  hash: string
+  subject: string
+  relativeDate: string
+}
+
+export interface SourceControlStatus {
+  gitAvailable: boolean
+  isRepo: boolean
+  root: string | null
+  branch: string | null
+  ahead: number
+  behind: number
+  remoteUrl: string | null
+  changes: GitChange[]
+  commits: GitCommitSummary[]
+  error?: string
 }
 
 export interface RecentProject {
@@ -233,5 +383,26 @@ export const IPC = {
   aiChunk: 'ai:chunk',
   aiClearCache: 'ai:clear-cache',
   appInfo: 'app:info',
-  appCopyText: 'app:copy-text'
+  appCopyText: 'app:copy-text',
+  webImportFolder: 'web:import-folder',
+  webReadFolder: 'web:read-folder',
+  webSaveFile: 'web:save-file',
+  extensionsList: 'extensions:list',
+  extensionsInstallFolder: 'extensions:install-folder',
+  extensionsSetEnabled: 'extensions:set-enabled',
+  extensionsRemove: 'extensions:remove',
+  skillsList: 'skills:list',
+  skillsInstallFolder: 'skills:install-folder',
+  skillsSetEnabled: 'skills:set-enabled',
+  skillsRemove: 'skills:remove',
+  skillsContext: 'skills:context',
+  skillsRead: 'skills:read',
+  githubStatus: 'github:status',
+  githubSetToken: 'github:set-token',
+  githubClearToken: 'github:clear-token',
+  githubRepositories: 'github:repositories',
+  githubRepoStatus: 'github:repo-status',
+  githubCommit: 'github:commit',
+  githubPush: 'github:push',
+  githubOpenUrl: 'github:open-url'
 } as const

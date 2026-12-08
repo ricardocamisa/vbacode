@@ -1,6 +1,7 @@
 import type { VbaProject } from '../../../core/vba/model'
 import { MODULE_KIND_LABEL } from '../../../core/vba/model'
 import type { Diagnostic } from '../../../core/vba/analysis/diagnostics'
+import { useI18n } from '../i18n'
 
 interface StatusBarProps {
   project: VbaProject | null
@@ -18,12 +19,13 @@ interface StatusBarProps {
 
 const STATUS_LABEL: Record<string, string> = {
   empty: '',
-  loading: 'a carregar…',
-  ready: 'pronto',
-  error: 'erro'
+  loading: 'loading',
+  ready: 'ready',
+  error: 'error'
 }
 
 export function StatusBar(props: StatusBarProps): React.JSX.Element {
+  const { t } = useI18n()
   const errors = Array.from(props.diagnostics.values()).reduce(
     (count, list) => count + list.filter((item) => item.severity === 'error').length,
     0
@@ -32,10 +34,16 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
     (count, list) => count + list.filter((item) => item.severity === 'warning').length,
     0
   )
-  const statusLabel = STATUS_LABEL[props.status] ?? props.status
+  const statusLabel = STATUS_LABEL[props.status]
+    ? t(`status.${STATUS_LABEL[props.status]}`)
+    : props.status
   return (
     <footer className="statusbar">
-      <span>{props.project ? `${props.project.modules.length} módulos` : 'Sem projecto'}</span>
+      <span>
+        {props.project
+          ? t('status.modules', { count: props.project.modules.length })
+          : t('common.noProject')}
+      </span>
       <span>{props.project?.codePage ? `CP${props.project.codePage}` : 'CP—'}</span>
       {props.activeName ? (
         <span>
@@ -53,17 +61,23 @@ export function StatusBar(props: StatusBarProps): React.JSX.Element {
         </span>
       ) : null}
       <div className="spacer" />
-      {props.analysisMs !== null ? <span>análise {props.analysisMs} ms</span> : null}
-      {props.readMs !== null ? <span>leitura {props.readMs} ms</span> : null}
-      {props.saveMs !== null ? <span>gravação {props.saveMs} ms</span> : null}
-      {errors > 0 ? <span style={{ color: 'var(--danger)' }}>{errors} erros</span> : null}
-      {warnings > 0 ? <span style={{ color: 'var(--warning)' }}>{warnings} avisos</span> : null}
+      {props.analysisMs !== null ? (
+        <span>{t('status.analysis', { ms: props.analysisMs })}</span>
+      ) : null}
+      {props.readMs !== null ? <span>{t('status.read', { ms: props.readMs })}</span> : null}
+      {props.saveMs !== null ? <span>{t('status.save', { ms: props.saveMs })}</span> : null}
+      {errors > 0 ? (
+        <span style={{ color: 'var(--danger)' }}>{t('status.errors', { count: errors })}</span>
+      ) : null}
+      {warnings > 0 ? (
+        <span style={{ color: 'var(--warning)' }}>{t('status.warnings', { count: warnings })}</span>
+      ) : null}
       <span className={props.dirtyCount > 0 ? 'dirty' : 'ok'}>
         {!props.project
-          ? 'Pronto'
+          ? t('status.clean')
           : props.dirtyCount > 0
-            ? `${props.dirtyCount} por guardar`
-            : 'Guardado'}
+            ? t('status.dirty', { count: props.dirtyCount })
+            : t('status.saved')}
       </span>
       {props.path ? (
         <span

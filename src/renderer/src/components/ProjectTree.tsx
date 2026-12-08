@@ -56,6 +56,36 @@ export function ProjectTree(props: ProjectTreeProps): React.JSX.Element {
   const [collapsedGroups, setCollapsedGroups] = useState<Set<ModuleKind>>(new Set())
   const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const renameRef = useRef<HTMLInputElement>(null)
+  const cancelRenameRef = useRef(false)
+  const renamingId = renaming?.id
+
+  useEffect(() => {
+    if (!renamingId) return
+    cancelRenameRef.current = false
+    renameRef.current?.focus()
+    renameRef.current?.select()
+  }, [renamingId])
+
+  const canRename = (id: string): boolean => {
+    const module = modules.find((item) => item.id === id)
+    return module?.kind !== 'document' && module?.kind !== 'ribbon'
+  }
+
+  const startRename = (id: string): void => {
+    if (!canRename(id)) return
+    setRenaming({ id, value: modules.find((item) => item.id === id)?.name ?? '' })
+  }
+
+  const finishRename = (commit: boolean): void => {
+    if (!renaming) return
+    const module = modules.find((item) => item.id === renaming.id)
+    const nextName = renaming.value.trim()
+    setRenaming(null)
+    if (commit && module && nextName && nextName !== module.name) {
+      props.onRename(renaming.id, nextName)
+    }
+  }
 
   useEffect(() => {
     const close = (): void => {
@@ -173,25 +203,66 @@ export function ProjectTree(props: ProjectTreeProps): React.JSX.Element {
                         <span className="tree-count">({items.length})</span>
                       </button>
                       {!collapsed
-                        ? items.map((module) => (
-                            <button
-                              key={module.id}
-                              className={`tree-item ${props.activeId === module.id ? 'active' : ''}`}
-                              onClick={() => props.onSelect(module.id)}
-                              onContextMenu={(event) => {
-                                event.preventDefault()
-                                event.stopPropagation()
-                                setMenu({ x: event.clientX, y: event.clientY, id: module.id })
-                              }}
-                              title={`${module.name} — ${MODULE_KIND_LABEL[module.kind]}`}
-                            >
-                              <span className={`file-icon ${module.kind}`}>
-                                {KIND_ICON[module.kind]}
-                              </span>
-                              <span className="name">{moduleDisplayName(module)}</span>
-                              {props.dirty.has(module.id) ? <span className="dirty-dot" /> : null}
-                            </button>
-                          ))
+                        ? items.map((module) =>
+                            renaming?.id === module.id ? (
+                              <div className="tree-item active renaming" key={module.id}>
+                                <span className={`file-icon ${module.kind}`}>
+                                  {KIND_ICON[module.kind]}
+                                </span>
+                                <input
+                                  ref={renameRef}
+                                  className="tree-rename-input"
+                                  value={renaming.value}
+                                  aria-label={`Novo nome de ${module.name}`}
+                                  onChange={(event) =>
+                                    setRenaming({ id: module.id, value: event.target.value })
+                                  }
+                                  onBlur={() => {
+                                    const commit = !cancelRenameRef.current
+                                    cancelRenameRef.current = false
+                                    finishRename(commit)
+                                  }}
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter') {
+                                      event.preventDefault()
+                                      event.currentTarget.blur()
+                                    }
+                                    if (event.key === 'Escape') {
+                                      event.preventDefault()
+                                      cancelRenameRef.current = true
+                                      event.currentTarget.blur()
+                                    }
+                                  }}
+                                />
+                                {props.dirty.has(module.id) ? <span className="dirty-dot" /> : null}
+                              </div>
+                            ) : (
+                              <button
+                                key={module.id}
+                                className={`tree-item ${props.activeId === module.id ? 'active' : ''}`}
+                                onClick={() => props.onSelect(module.id)}
+                                onDoubleClick={() => startRename(module.id)}
+                                onKeyDown={(event) => {
+                                  if (event.key === 'F2') {
+                                    event.preventDefault()
+                                    startRename(module.id)
+                                  }
+                                }}
+                                onContextMenu={(event) => {
+                                  event.preventDefault()
+                                  event.stopPropagation()
+                                  setMenu({ x: event.clientX, y: event.clientY, id: module.id })
+                                }}
+                                title={`${module.name} — ${MODULE_KIND_LABEL[module.kind]}`}
+                              >
+                                <span className={`file-icon ${module.kind}`}>
+                                  {KIND_ICON[module.kind]}
+                                </span>
+                                <span className="name">{moduleDisplayName(module)}</span>
+                                {props.dirty.has(module.id) ? <span className="dirty-dot" /> : null}
+                              </button>
+                            )
+                          )
                         : null}
                     </div>
                   )
@@ -226,11 +297,7 @@ export function ProjectTree(props: ProjectTreeProps): React.JSX.Element {
                 const module = modules.find((item) => item.id === menu.id)
                 return module?.kind === 'document' || module?.kind === 'ribbon'
               })(),
-              action: () =>
-                setRenaming({
-                  id: menu.id,
-                  value: modules.find((m) => m.id === menu.id)?.name ?? ''
-                })
+              action: () => startRename(menu.id)
             },
             {
               label: 'Export module',
@@ -266,59 +333,6 @@ export function ProjectTree(props: ProjectTreeProps): React.JSX.Element {
               {item.label}
             </button>
           ))}
-        </div>
-      ) : null}
-
-      {renaming ? (
-        <div className="overlay" onClick={() => setRenaming(null)}>
-          <div
-            className="dialog"
-            style={{ width: 380 }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="dialog-header">
-              <h3>Renomear módulo</h3>
-              <button className="icon-btn" onClick={() => setRenaming(null)}>
-                <X size={14} />
-              </button>
-            </div>
-            <div className="dialog-body">
-              <div className="field">
-                <label>Novo nome</label>
-                <input
-                  className="input"
-                  autoFocus
-                  value={renaming.value}
-                  onChange={(event) => setRenaming({ ...renaming, value: event.target.value })}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      props.onRename(renaming.id, renaming.value)
-                      setRenaming(null)
-                    }
-                    if (event.key === 'Escape') setRenaming(null)
-                  }}
-                />
-                <span className="help">
-                  Letras, dígitos e underscores; até 31 caracteres. O stream, o índice, o PROJECT e
-                  o PROJECTwm são renomeados em conjunto.
-                </span>
-              </div>
-            </div>
-            <div className="dialog-footer">
-              <button className="btn ghost" onClick={() => setRenaming(null)}>
-                Cancelar
-              </button>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  props.onRename(renaming.id, renaming.value)
-                  setRenaming(null)
-                }}
-              >
-                Renomear
-              </button>
-            </div>
-          </div>
         </div>
       ) : null}
     </aside>

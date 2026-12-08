@@ -8,16 +8,25 @@ import {
   type BackupInfo,
   type ExportModuleRequest,
   type ExportAddinResult,
+  type GitHubRepository,
+  type GitHubStatus,
   type ImportModulesResult,
+  type InstalledExtension,
+  type InstallExtensionResult,
+  type InstallSkillResult,
   type OpenProjectResult,
   type RecentProject,
   type SaveProjectRequest,
   type SaveProjectResult,
   type SettingsSnapshot,
   type SettingsUpdate,
+  type SkillContent,
+  type SkillInfo,
+  type SourceControlStatus,
   type VbeRunRequest,
   type VbeRunResult,
-  type VbeStatus
+  type VbeStatus,
+  type WebExtensionImport
 } from '../shared/api'
 
 const api = {
@@ -84,6 +93,44 @@ const api = {
       ipcRenderer.on(IPC.aiChunk, listener)
       return () => ipcRenderer.removeListener(IPC.aiChunk, listener)
     }
+  },
+  web: {
+    importFolder: (): Promise<WebExtensionImport | null> => ipcRenderer.invoke(IPC.webImportFolder),
+    readFolder: (token: string): Promise<WebExtensionImport> =>
+      ipcRenderer.invoke(IPC.webReadFolder, token),
+    saveFile: (token: string, relativePath: string, content: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.webSaveFile, token, relativePath, content)
+  },
+  extensions: {
+    list: (): Promise<InstalledExtension[]> => ipcRenderer.invoke(IPC.extensionsList),
+    installFolder: (): Promise<InstallExtensionResult | null> =>
+      ipcRenderer.invoke(IPC.extensionsInstallFolder),
+    setEnabled: (id: string, enabled: boolean): Promise<void> =>
+      ipcRenderer.invoke(IPC.extensionsSetEnabled, id, enabled),
+    remove: (id: string): Promise<void> => ipcRenderer.invoke(IPC.extensionsRemove, id)
+  },
+  skills: {
+    list: (): Promise<SkillInfo[]> => ipcRenderer.invoke(IPC.skillsList),
+    installFolder: (): Promise<InstallSkillResult | null> =>
+      ipcRenderer.invoke(IPC.skillsInstallFolder),
+    setEnabled: (id: string, enabled: boolean): Promise<void> =>
+      ipcRenderer.invoke(IPC.skillsSetEnabled, id, enabled),
+    remove: (id: string): Promise<void> => ipcRenderer.invoke(IPC.skillsRemove, id),
+    context: (): Promise<string> => ipcRenderer.invoke(IPC.skillsContext),
+    read: (id: string): Promise<SkillContent> => ipcRenderer.invoke(IPC.skillsRead, id)
+  },
+  github: {
+    status: (): Promise<GitHubStatus> => ipcRenderer.invoke(IPC.githubStatus),
+    setToken: (token: string): Promise<GitHubStatus> =>
+      ipcRenderer.invoke(IPC.githubSetToken, token),
+    clearToken: (): Promise<void> => ipcRenderer.invoke(IPC.githubClearToken),
+    repositories: (): Promise<GitHubRepository[]> => ipcRenderer.invoke(IPC.githubRepositories),
+    repoStatus: (path: string): Promise<SourceControlStatus> =>
+      ipcRenderer.invoke(IPC.githubRepoStatus, path),
+    commit: (path: string, message: string): Promise<void> =>
+      ipcRenderer.invoke(IPC.githubCommit, path, message),
+    push: (path: string): Promise<string> => ipcRenderer.invoke(IPC.githubPush, path),
+    openUrl: (url: string): Promise<void> => ipcRenderer.invoke(IPC.githubOpenUrl, url)
   },
   app: {
     info: (): Promise<{

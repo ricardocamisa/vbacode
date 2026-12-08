@@ -1,20 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Braces,
+  FolderOpen,
   Play,
   RefreshCw,
   Save,
   ShieldCheck,
   TerminalSquare,
-  TriangleAlert
+  TriangleAlert,
+  X
 } from 'lucide-react'
+import type { WebExtensionFile, WebExtensionImport } from '../../../shared/api'
 
-type SurfaceFileId = 'html' | 'css' | 'js'
+type SurfaceFileId = string
 
 interface SurfaceFile {
   id: SurfaceFileId
   label: string
   content: string
+  /** Relative path when the file comes from an imported web extension. */
+  path?: string
 }
 
 interface SurfaceRunResult {
@@ -23,15 +28,32 @@ interface SurfaceRunResult {
   message: string
 }
 
+export interface WebContextFile {
+  path: string
+  content: string
+}
+
 interface WebSurfaceProps {
   modules: Array<{ name: string; content: string; kind?: string }>
   onRunMacro?: (macro: string) => Promise<{ ok: boolean; message: string }>
   onLog?: (line: string) => void
+  onContextChange?: (files: WebContextFile[] | null) => void
 }
 
 const STORAGE_KEY = 'vbacode.web-surface.v1'
 const HOST_KEY = 'vbacode.web-surface.host.v1'
 const SPLIT_KEY = 'vbacode.web-surface.split.v1'
+const EXTENSION_KEY = 'vbacode.web-surface.extension.v1'
+
+interface ExtensionMeta {
+  token: string
+  root: string
+  name: string
+}
+
+interface StoredExtension extends ExtensionMeta {
+  files: WebExtensionFile[]
+}
 
 const DEFAULT_FILES: SurfaceFile[] = [
   {
@@ -136,7 +158,7 @@ document.querySelector('#refresh').addEventListener('click', async () => {
 function readFiles(): SurfaceFile[] {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Array<{
-      id?: SurfaceFileId
+      id?: string
       content?: string
     }> | null
     if (!Array.isArray(stored)) return DEFAULT_FILES
@@ -149,14 +171,72 @@ function readFiles(): SurfaceFile[] {
   }
 }
 
+function readExtension(): StoredExtension | null {
+  try {
+    const stored = JSON.parse(
+      localStorage.getItem(EXTENSION_KEY) ?? 'null'
+    ) as StoredExtension | null
+    if (
+      !stored ||
+      typeof stored.token !== 'string' ||
+      typeof stored.root !== 'string' ||
+      typeof stored.name !== 'string' ||
+      !Array.isArray(stored.files)
+    ) {
+      return null
+    }
+    return stored
+  } catch {
+    return null
+  }
+}
+
+function extensionToSurfaceFiles(files: WebExtensionFile[]): SurfaceFile[] {
+  return [...files]
+    .sort((a, b) => {
+      const priority = (path: string): number => {
+        if (/\.html?$/i.test(path)) return 0
+        if (/\.css$/i.test(path)) return 1
+        if (/\.(m?js|cjs)$/i.test(path)) return 2
+        return 3
+      }
+      return priority(a.path) - priority(b.path) || a.path.localeCompare(b.path)
+    })
+    .map((file) => ({
+      id: `web:${file.path}`,
+      label: file.path,
+      content: file.content,
+      path: file.path
+    }))
+}
+
+function applyExtension(
+  imported: WebExtensionImport,
+  setExtension: (value: ExtensionMeta | null) => void,
+  setFiles: (files: SurfaceFile[]) => void,
+  setActive: (id: string) => void
+): void {
+  setExtension({ token: imported.token, root: imported.root, name: imported.name })
+  const surfaceFiles = extensionToSurfaceFiles(imported.files)
+  setFiles(surfaceFiles)
+  setActive(surfaceFiles[0]?.id ?? '')
+}
+
 function escapeScript(source: string): string {
   return source.replace(/<\/script/gi, '<\\/script')
 }
 
 function buildDocument(files: SurfaceFile[], macros: string[] = []): string {
-  const html = files.find((file) => file.id === 'html')?.content ?? ''
-  const css = files.find((file) => file.id === 'css')?.content ?? ''
-  const js = files.find((file) => file.id === 'js')?.content ?? ''
+  const html =
+    files.find((file) => /\.html?$/i.test(file.path ?? '') || file.id === 'html')?.content ?? ''
+  const css = files
+    .filter((file) => /\.css$/i.test(file.path ?? '') || file.id === 'css')
+    .map((file) => file.content)
+    .join('\n')
+  const js = files
+    .filter((file) => /\.(m?js|cjs)$/i.test(file.path ?? '') || file.id === 'js')
+    .map((file) => file.content)
+    .join('\n')
 
   const macroList = JSON.stringify(macros)
   const bridge = `<script nonce="vbacode-surface-v1">
@@ -345,16 +425,27 @@ function CodePane({
   )
 }
 
-export function WebSurface({ modules, onRunMacro, onLog }: WebSurfaceProps): React.JSX.Element {
-  const [files, setFiles] = useState<SurfaceFile[]>(readFiles)
-  const [active, setActive] = useState<SurfaceFileId>('html')
-  const [preview, setPreview] = useState(() =>
-    buildDocument(readFiles(), publicProcedures(modules))
-  )
+export function WebSurface({
+  modules,
+  onRunMacro,
+  onLog,
+  onContextChange
+}: WebSurfaceProps): React.JSX.Element {
+  const [extension, setExtension] = useState<ExtensionMeta | null>(() => {
+    const stored = readExtension()
+    return stored ? { token: stored.token, root: stored.root, name: stored.name } : null
+  })
+  const [files, setFiles] = useState<SurfaceFile[]>(() => {
+    const stored = readExtension()
+    return stored ? extensionToSurfaceFiles(stored.files) : readFiles()
+  })
+  const [active, setActive] = useState<SurfaceFileId>(() => files[0]?.id ?? 'html')
+  const [preview, setPreview] = useState(() => buildDocument(files, publicProcedures(modules)))
   const [dirty, setDirty] = useState(false)
   const [exported, setExported] = useState<string | null>(null)
   const [hostArmed, setHostArmed] = useState(() => localStorage.getItem(HOST_KEY) === '1')
   const [previewError, setPreviewError] = useState<string | null>(null)
+  const [extensionBusy, setExtensionBusy] = useState(false)
   const [split, setSplit] = useState(() => {
     const stored = Number(localStorage.getItem(SPLIT_KEY))
     return Number.isFinite(stored) && stored >= 28 && stored <= 72 ? stored : 50
@@ -377,11 +468,38 @@ export function WebSurface({ modules, onRunMacro, onLog }: WebSurfaceProps): Rea
   }, [onLog, onRunMacro, procedures])
 
   useEffect(() => {
+    if (onContextChange) {
+      onContextChange(
+        files.map((file) => ({ path: file.path ?? file.label, content: file.content }))
+      )
+    }
+    return () => onContextChange?.(null)
+  }, [files, onContextChange])
+
+  useEffect(() => {
+    if (extension) {
+      localStorage.setItem(
+        EXTENSION_KEY,
+        JSON.stringify({
+          token: extension.token,
+          root: extension.root,
+          name: extension.name,
+          files: files.map((file) => ({
+            path: file.path ?? file.label,
+            name: file.label,
+            content: file.content,
+            size: file.content.length
+          }))
+        })
+      )
+      return
+    }
+    localStorage.removeItem(EXTENSION_KEY)
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify(files.map(({ id, content }) => ({ id, content })))
     )
-  }, [files])
+  }, [extension, files])
 
   useEffect(() => {
     localStorage.setItem(HOST_KEY, hostArmed ? '1' : '0')
@@ -506,18 +624,95 @@ interface VbaCodeHost {
     }
   }
 
+  const replaceWithExtension = (imported: WebExtensionImport): void => {
+    applyExtension(imported, setExtension, setFiles, setActive)
+    setDirty(false)
+    setPreviewError(null)
+    setExported(
+      `${imported.name}: ${imported.files.length} ficheiros importados${
+        imported.skipped > 0 ? `, ${imported.skipped} ignorados` : ''
+      }.`
+    )
+  }
+
+  const importWebExtension = async (): Promise<void> => {
+    setExtensionBusy(true)
+    try {
+      const imported = await window.api.web.importFolder()
+      if (imported) replaceWithExtension(imported)
+    } catch (reason) {
+      setPreviewError(reason instanceof Error ? reason.message : 'Falha ao importar a pasta web.')
+    } finally {
+      setExtensionBusy(false)
+    }
+  }
+
+  const reloadWebExtension = async (): Promise<void> => {
+    if (!extension) return
+    if (dirty && !window.confirm('Recarregar a pasta e descartar as alterações locais?')) return
+    setExtensionBusy(true)
+    try {
+      const imported = await window.api.web.readFolder(extension.token)
+      replaceWithExtension(imported)
+    } catch (reason) {
+      setPreviewError(
+        reason instanceof Error
+          ? reason.message
+          : 'A pasta já não está acessível. Importe-a novamente.'
+      )
+    } finally {
+      setExtensionBusy(false)
+    }
+  }
+
+  const saveActiveExtensionFile = async (): Promise<void> => {
+    if (!extension || !activeFile?.path) return
+    setExtensionBusy(true)
+    try {
+      await window.api.web.saveFile(extension.token, activeFile.path, activeFile.content)
+      setDirty(false)
+      setExported(`Guardado ${activeFile.path} em ${extension.root}`)
+    } catch (reason) {
+      setPreviewError(
+        reason instanceof Error ? reason.message : 'Não foi possível guardar o ficheiro web.'
+      )
+    } finally {
+      setExtensionBusy(false)
+    }
+  }
+
+  const leaveWebExtension = (): void => {
+    if (dirty && !window.confirm('Sair da extensão e descartar as alterações locais?')) return
+    setExtension(null)
+    const restored = readFiles()
+    setFiles(restored)
+    setActive(restored[0]?.id ?? 'html')
+    setDirty(false)
+    setExported('Extensão web fechada; a surface local foi restaurada.')
+  }
+
   return (
     <div className="web-surface">
       <div className="web-surface-toolbar">
         <div className="web-surface-title">
           <Braces size={16} />
-          <strong>Web Surface</strong>
-          <span>host contract v0.2</span>
+          <strong>{extension ? extension.name : 'Web Surface'}</strong>
+          <span title={extension?.root}>
+            {extension ? `${files.length} ficheiros · extensão ligada` : 'host contract v0.2'}
+          </span>
         </div>
         <div className="web-surface-actions">
           <span className={`web-surface-state ${dirty ? 'dirty' : ''}`}>
-            {dirty ? 'a compilar…' : 'preview actualizado'}
+            {dirty ? 'alterações locais' : 'preview actualizado'}
           </span>
+          <button
+            className="web-tool-button"
+            onClick={() => void importWebExtension()}
+            disabled={extensionBusy}
+            title="Importar uma pasta web local como extensão do projecto"
+          >
+            <FolderOpen size={14} /> {extension ? 'Trocar pasta' : 'Pasta web'}
+          </button>
           <button
             className={`web-tool-button ${hostArmed ? 'armed' : ''}`}
             onClick={() => {
@@ -558,6 +753,40 @@ interface VbaCodeHost {
           </button>
         </div>
       </div>
+
+      {extension ? (
+        <div className="web-extension-bar">
+          <span className="web-extension-name" title={extension.root}>
+            <FolderOpen size={13} />
+            <strong>{extension.name}</strong>
+            <span>{extension.root}</span>
+          </span>
+          <span className="web-extension-count">{files.length} ficheiros</span>
+          <button
+            className="web-tool-button"
+            onClick={() => void reloadWebExtension()}
+            disabled={extensionBusy}
+            title="Reler a pasta do disco"
+          >
+            <RefreshCw size={13} /> Recarregar
+          </button>
+          <button
+            className="web-tool-button primary"
+            onClick={() => void saveActiveExtensionFile()}
+            disabled={extensionBusy || !dirty || !activeFile?.path}
+            title={`Guardar ${activeFile?.path ?? 'ficheiro'} na pasta original`}
+          >
+            <Save size={13} /> Guardar ficheiro
+          </button>
+          <button
+            className="web-tool-button"
+            onClick={leaveWebExtension}
+            title="Voltar à surface local"
+          >
+            <X size={13} /> Sair
+          </button>
+        </div>
+      ) : null}
 
       <div className="web-surface-meta">
         <div className="web-files">
