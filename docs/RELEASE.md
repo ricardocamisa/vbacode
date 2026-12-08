@@ -32,6 +32,15 @@ Limites assumidos nesta release:
 - Web Surface, Ribbon Designer, Project Health e alguns diagnósticos da consola
   ainda têm texto em português.
 
+## Release publicada
+
+`v1.3.0` está em
+`https://github.com/ricardocamisa/vbacode/releases/tag/v1.3.0`, com
+`vbacode-1.3.0-setup.exe` (109.407.583 bytes) e `SHA256SUMS.txt`.
+O SHA-256 do asset publicado é
+`af91c71e92e5287104081be1b1be8c5d11908d4792e0c25b30a7526cae85c663`.
+O instalador continua `NotSigned` até a assinatura individual estar configurada.
+
 ## Pacote local
 
 `dist/vbacode-1.3.0-setup.exe` — 109.543.405 bytes, SHA-256
